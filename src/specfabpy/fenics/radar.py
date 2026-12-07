@@ -1,5 +1,4 @@
-#!/usr/bin/python3
-# Nicholas M. Rathmann <rathmann@nbi.ku.dk>, 2024-
+# N. M. Rathmann <rathmann@nbi.ku.dk>, 2024-
 
 """
 FEniCS interface for GTM radar model (Rathmann et al., 2022)
@@ -180,7 +179,7 @@ class IceRadar(IceFabric):
 #        ### Delta lambda and lambda_z 
 #    
 #        nlm = self.enhancementfactor._nlm_nodal(self.s) 
-#        mi, lami = sfcom.eigenframe(nlm, modelplane='dl')
+#        mi, lami = state.nlm_to_eig(nlm, 'dl')
 #        mi_df, _, lami_df = self.enhancementfactor._np2func( (mi[:,0], mi[:,1], mi[:,2]), None, lami )
 #        dlam_df = lami_df[0]-lami_df[1] # horizontal eigenvalue difference, where dlam>0 means that the x eigenvalue is larger than the y eigenvalue
 #        lamz_df = lami_df[2]

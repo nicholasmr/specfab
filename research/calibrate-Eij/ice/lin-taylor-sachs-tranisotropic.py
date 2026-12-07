@@ -1,11 +1,9 @@
 #!/usr/bin/python3
-# N. M. Rathmann <rathmann@nbi.ku.dk>, 2019-2023
+# N. M. Rathmann <rathmann@nbi.ku.dk>, 2019-
 
 import sys, os, code # code.interact(local=locals())
-
 import numpy as np
-from specfabpy import specfab as sf 
-from specfabpy import discrete as sfdsc
+
 from specfabpy import plotting as sfplt
 
 sys.path.append('..')
@@ -122,9 +120,7 @@ for ii,TYPE in enumerate(types):
         
         Nneg = 8; N=8
         lvls = [ np.power(10.,n) for n in np.arange(-Nneg,N+1,dlvl) ]
-        if 0: # DEBUG: for comparing with orthotropic case 
-            lvls = [5e-2,1e-1,2.5e-1,5e-1,7.5e-1] 
-            fmt = '%.2f'
+        if TYPE == 'Mixed': lvls = np.delete(lvls, 8)
         CS2  = ax1.contour(X,Y,Emm_map, lvls, linestyles='--',colors='k', linewidths=1.3)
         CS2.collections[0].set_label('$E_{mm}$')
 

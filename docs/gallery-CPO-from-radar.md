@@ -65,7 +65,7 @@ Since $\lambda_1$ is unknown, the problem can be closed by making different assu
 Suppose $\Delta\lambda$ is measured in region where $c$-axes are, to a good approximation, suspected to be distributed on the ${\bf m}_2$&mdash;${\bf z}$ plane because the smallest eigenvalue is vanishing, $\lambda_1 \rightarrow 0$.
 In this case, $\Delta \lambda = 0$ represents a perfect single-maximum along ${\bf z}$, $\Delta \lambda = 0.5$ a perfect girdle in the ${\bf m}_2$&mdash;${\bf z}$ plane, and $\Delta \lambda = 1$ a perfect single-maximum along ${\bf m}_2$, respectively:
 
-![](https://raw.githubusercontent.com/nicholasmr/specfab/main/docs/radar-PP-figs/plane-CPOs.png){: style="width:600px"}
+![](snippets/radar-example/plane-CPOs.png){: style="width:600px"}
 
 ## CPO $\rightarrow$ Enhancement factors
 
@@ -78,15 +78,7 @@ To overcome this, two approaches can be taken.
 Use the [IBOF closure](https://doi.org/10.1016/j.jnnfm.2005.11.005) of the Elmer/Ice flow model:
  
 ```python
-import numpy as np
-from specfabpy import specfab as sf
-lm, nlm_len = sf.init(4) # L=4 is sufficient
-
-### Determine <c^2> from radar-derived Delta lambda
-l1 = 0   # lambda_1 = 0 (Gerber's approximation)
-dl = 0.5 # Delta lambda = lambda_2 - lambda_1
-a2 = np.diag([l1, l1+dl, 1-dl-2*l1]) # structure tensor <c^2> in eigenframe
-a4 = sf.a4_IBOF(a2) # Elmer/Ice IBOF closure for <c^4> given <c^2>
+--8<-- "docs/snippets/representation/IBOF.py"
 ```
 
 ### ➡️ Method 2
@@ -108,7 +100,7 @@ $$
 and $\langle {\bf c}^4 \rangle$ only on $\hat{n}_2^0$ and $\hat{n}_4^0 = n_4^0/n_0^0$ (not shown).
 The figure below shows the empirical correlation between these two components based on ice-core samples.
 
-![](https://raw.githubusercontent.com/nicholasmr/specfab/main/research/state-space/ice/state-space-empcorr.png){: style="width:540px"}
+![](snippets/representation/state-space-empcorr.png){: style="width:500px"}
 
 Thus, if $\hat{n}_2^0$ is extracted from $\langle {\bf c}^2 \rangle$ in this frame, $\hat{n}_4^0$ can be derived and hence $\langle {\bf c}^4 \rangle$ reconstructed.
 To pose the CPO in the original, unrotated eigenframe (${\bf m}_1, {\bf m}_2, {\bf z}$), the resulting expansion series is finally rotated back, allowing eigenenhancements to easily be calculated using *specfab*.
@@ -116,13 +108,13 @@ To pose the CPO in the original, unrotated eigenframe (${\bf m}_1, {\bf m}_2, {\
 The following code demonstrates how to take each step with *specfab*:
 
 ```python
---8<-- "docs/snippets/gallery-radar-method2.py"
+--8<-- "docs/snippets/radar-example/gallery-radar-method2.py"
 ```
 
 For reference, the following plots show the different CPOs at each step for $\Delta\lambda=0.5$ and $\Delta\lambda=1$, respectively:
 
-![](https://raw.githubusercontent.com/nicholasmr/specfab/main/docs/radar-PP-figs/code-example-output-dl0.5.png){: style="width:600px"}
+![](snippets/radar-example/code-example-output-dl0.5.png){: style="width:600px"}
 
-![](https://raw.githubusercontent.com/nicholasmr/specfab/main/docs/radar-PP-figs/code-example-output-dl1.0.png){: style="width:600px"}
+![](snippets/radar-example/code-example-output-dl1.0.png){: style="width:600px"}
 
 

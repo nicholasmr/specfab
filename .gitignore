@@ -204,6 +204,10 @@ cython_debug/
 #-------------
 # My additions
 #-------------
+sandbox/
+legacy/
+videos/
+research-unpublished/
 mathematica/
 litterature-pdfs/
 lapack-3.10.0/

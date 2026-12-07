@@ -1,4 +1,4 @@
-# N. M. Rathmann <rathmann@nbi.ku.dk>, 2022-2024
+# N. M. Rathmann <rathmann@nbi.ku.dk>, 2022-
 
 import copy, sys, code # code.interact(local=locals())
 import numpy as np
@@ -10,16 +10,12 @@ sys.path.insert(0, '..')
 from localheader import *
 from experiments import * # experiment definitions (data structures for experiment files, etc.)
 
-from specfabpy import specfab as sf
-from specfabpy import plotting as sfplt
-from specfabpy import constants as sfconst
-from specfabpy import integrator as sfint
-from specfabpy import plotting as sfplt
+from specfabpy import parameters, utils, state, elastic, moments, kinematics, dynamics, waveprop, plotting as sfplt
 FS = sfplt.setfont_tex(fontsize=11)
 FSLEG = FS-1
 
 L = 4
-lm, nlm_len = sf.init(L)
+lm, nlm_len = state.get_lm(L)
 
 import matplotlib.pyplot as plt
 import matplotlib.gridspec as gridspec
@@ -32,20 +28,20 @@ geo, prj = sfplt.getprojection(rotation=45-180, inclination=50)
 
 ### Parameters
 
-rho = sfconst.olivine['density'] 
-Cij = sfconst.olivine['elastic']['Abramson1997'] 
-lame_grain = sf.Cij_to_Lame_orthotropic(Cij) 
+rho = parameters.olivine['density'] 
+Cij = parameters.olivine['elastic']['Abramson1997'] 
+lame_grain = elastic.Cij_to_Lame_ortho(Cij) 
 alpha = 1 # Voigt--Reuss weight
 
-viscparams_grain = sfconst.olivine['viscoplastic']['linear'] 
+viscparams_grain = parameters.olivine['viscoplastic']['LS'] 
 
 ### Setup
 
 DO_DREX = 1 # D-Rex runs (to be re-loaded)
 DO_DDM  = 1 # Discrete Directors Method 
 
-PLOT_vlm = 0
-PLOT_Vi  = 1
+PLOT_vlm = 1
+PLOT_Vi  = 0
 
 # Experiments to process
 deformationTypes = ['simpleShear','axisymmetricCompression']
@@ -56,8 +52,8 @@ stepsToPlot = [15,] # only 15 is used for papar plots
 #stepsToPlot = [0,] # debug, single crystal behaviour
 
 # r = radial vector, t = theta vector, p = phi vector
-(vr,vt,vp, rr,rt,rp, tau_rr,tau_rt,tau_rp, vlon,vlat, mlon,mlat) = sfdsc.idealstressstate(lonres=80, latres=40)
-mcolat = sfdsc.lat2colat(mlat)
+(vr,vt,vp, rr,rt,rp, tau_rr,tau_rt,tau_rp, vlon,vlat, mlon,mlat) = utils.idealstressstate(lonres=80, latres=40)
+mcolat = utils.lat2colat(mlat)
 
 ### Functions
 
@@ -115,7 +111,7 @@ def plot_vi(F, lon,lat, ax=None, cmap='Greys', cunder=None, cblabel='$v$', rot0=
     if cunder is not None: cmap.set_under(cunder)
     kwargs_cf = dict(levels=lvls, extend='both', cmap=cmap, nchunk=nchunk)
     kwargs_cb = dict(fraction=0.075, aspect=9,  orientation='horizontal', pad=0.1, ticks=lvls[::tickintvl])    
-    hcf, hcb = sfplt.plotS2field(ax, F, mlon, mlat, kwargs_cf=kwargs_cf, showcb=True, kwargs_cb=kwargs_cb)
+    hcf, hcb = sfplt.plotS2field(ax, F, mlat, mlon, kwargs_cf=kwargs_cf, showcb=True, kwargs_cb=kwargs_cb)
     hcb.set_label(cblabel)
     hcb.ax.xaxis.set_ticks(lvls, minor=True)
     return hcf
@@ -139,7 +135,7 @@ for deformationType in deformationTypes:
         
         for nn in stepsToPlot:
             print('Selecting D-Rex state for %s at step %i of %i, corresponding to F_zz=%.2f, F_xz=%.2f ...'%(deformationType, nn, Nt, Fzz[nn], Fxz[nn]))
-            vlm_est = sf.a4_to_nlm(sf.a4_orth(blm[nn,:], nlm[nn,:]))
+            vlm_est = state.a4_to_nlm(moments.a4_orth(blm[nn,:], nlm[nn,:]))
             plot_vlm_eval(blm[nn,:],nlm[nn,:],vlm[nn,:],vlm_est, nn, 'DREX-%s-vlm'%(deformationType))
         
     if DO_DDM:
@@ -150,17 +146,17 @@ for deformationType in deformationTypes:
             expr = expr_DREX_ss
             T = 0.1225*np.log(2) # time-scale to give same strain per time-step as D-rex was integrated with
             plane = 1
-            ugrad = sf.simpleshear_ugrad(plane,T)
+            ugrad = kinematics.simpleshear_ugrad(plane,T)
             Nt = 3*250
-            Fij_t = np.array([sf.simpleshear_F(plane,T, tt*dt) for tt in range(Nt)])
+            Fij_t = np.array([kinematics.simpleshear_F(plane,T, tt*dt) for tt in range(Nt)])
                     
         if deformationType == 'axisymmetricCompression': 
             expr = expr_DREX_uc
             T = 0.115 # time-scale to give same strain per time-step as D-rex was integrated with
             ax, r = 2, 0
-            ugrad = sf.pureshear_ugrad(ax,r,T)
+            ugrad = kinematics.pureshear_ugrad(ax,r,T)
             Nt = 2*250
-            Fij_t = np.array([sf.pureshear_F(ax,r,T, tt*dt) for tt in range(Nt)])
+            Fij_t = np.array([kinematics.pureshear_F(ax,r,T, tt*dt) for tt in range(Nt)])
 
         Fxz_t, Fzz_t = Fij_t[:,0,2], Fij_t[:,2,2]
         
@@ -181,15 +177,15 @@ for deformationType in deformationTypes:
         N = np.amax(stepsToPlot) + 1
         eps = np.array([(ugrad+ugrad.T)/2]*N)
         omg = np.array([(ugrad-ugrad.T)/2]*N)
-        bi = sf.ri_LROT(b0, dt, N, eps,omg, -1) # time, grain no., xyz
-        ni = sf.ri_LROT(n0, dt, N, eps,omg, +1)
+        bi = dynamics.ri_LROT(b0, dt, N, eps,omg, -1) # time, grain no., xyz
+        ni = dynamics.ri_LROT(n0, dt, N, eps,omg, +1)
         vi = np.array([np.cross(bi[nn,:,:], ni[nn,:,:]) for nn in range(N)])
 
         Ngrains = bi.shape[1] # no grains
         wi = np.ones(Ngrains)/Ngrains # equal weights
-        blm = np.array([sf.ri_to_nlm(bi[nn], wi, L) for nn in range(N)])
-        nlm = np.array([sf.ri_to_nlm(ni[nn], wi, L) for nn in range(N)])
-        vlm = np.array([sf.ri_to_nlm(vi[nn], wi, L) for nn in range(N)])
+        blm = np.array([state.caxes_to_nlm(bi[nn], wi, L) for nn in range(N)])
+        nlm = np.array([state.caxes_to_nlm(ni[nn], wi, L) for nn in range(N)])
+        vlm = np.array([state.caxes_to_nlm(vi[nn], wi, L) for nn in range(N)])
 
         ### Plot selected steps
 
@@ -205,22 +201,22 @@ for deformationType in deformationTypes:
                 x1,x3,x2 = np.eye(3)
                 if 0:
                     theta_, phi_ = 1*np.pi/4, +0*np.pi/8
-                    x1 = sf.rotate_vector(x1, theta_, phi_)
-                    x2 = sf.rotate_vector(x2, theta_, phi_)
-                    x3 = sf.rotate_vector(x3, theta_, phi_)
+                    x1 = state.rotate_vector(x1, theta_, phi_)
+                    x2 = state.rotate_vector(x2, theta_, phi_)
+                    x3 = state.rotate_vector(x3, theta_, phi_)
                 print('b=',x1, 'n=',x2, 'v=',x3)
                 bi, ni, vi = x1, x2, x3
-                blm = np.array([sf.ri_to_nlm(np.array(bi,ndmin=2), wi, L),])
-                nlm = np.array([sf.ri_to_nlm(np.array(ni,ndmin=2), wi, L),])
-                vlm = np.array([sf.ri_to_nlm(np.array(vi,ndmin=2), wi, L),])
+                blm = np.array([state.caxes_to_nlm(np.array(bi,ndmin=2), wi, L),])
+                nlm = np.array([state.caxes_to_nlm(np.array(ni,ndmin=2), wi, L),])
+                vlm = np.array([state.caxes_to_nlm(np.array(vi,ndmin=2), wi, L),])
                 
             blm_, nlm_, vlm_ = blm[nn,:], nlm[nn,:], vlm[nn,:] # v=0 => estimate it from b,n
 
             if PLOT_vlm:
 
                 print('*** Plotting v(r) distr. for DDM vs SDM :: %s, step %i of %i'%(deformationType, nn, Nt))
-                ev_v4 = sf.a4_orth(blm_, nlm_) # <v^4> approximation
-                vlm_est = sf.a4_to_nlm(ev_v4)
+                ev_v4 = moments.a4_orth(blm_, nlm_) # <v^4> approximation
+                vlm_est = state.a4_to_nlm(ev_v4)
                 plot_vlm_eval(blm_,nlm_,vlm_,vlm_est, nn, 'DDM-%s-vlm'%(deformationType))
            
 
@@ -229,13 +225,13 @@ for deformationType in deformationTypes:
                 vlm_ *= 0 # estimimate from (blm,nlm)
 
                 print('*** Plotting SDM V_i')
-                vi_SDM_1d = sf.Vi_elastic_orthotropic(blm_, nlm_, vlm_, alpha,lame_grain,rho, mcolat.flatten(),mlon.flatten())
+                vi_SDM_1d = waveprop.Vi_elastic_ortho(blm_, nlm_, vlm_, alpha,lame_grain,rho, mcolat.flatten(),mlon.flatten())
                 vS1_SDM, vS2_SDM, vP_SDM = vi_SDM_1d[0,:].reshape(shape0), vi_SDM_1d[1,:].reshape(shape0), vi_SDM_1d[2,:].reshape(shape0)
                 plot_vi_eval(blm_, vP_SDM, vS1_SDM, vS2_SDM, mlon, mlat, nn, 'SDM-%s-vi'%(deformationType))
 
                 print('*** Plotting DDM V_i')
                 mpi = np.array([bi[nn].T,ni[nn].T,vi[nn].T])
-                vi_DDM_1d = sf.Vi_elastic_orthotropic__discrete(mpi, alpha,lame_grain,rho, mcolat.flatten(),mlon.flatten())
+                vi_DDM_1d = waveprop.Vi_elastic_ortho__discrete(mpi, alpha,lame_grain,rho, mcolat.flatten(),mlon.flatten())
                 vS1_DDM, vS2_DDM, vP_DDM = vi_DDM_1d[0,:].reshape(shape0), vi_DDM_1d[1,:].reshape(shape0), vi_DDM_1d[2,:].reshape(shape0)
                 plot_vi_eval(blm_, vP_DDM, vS1_DDM, vS2_DDM, mlon, mlat, nn, 'DDM-%s-vi'%(deformationType))              
                            

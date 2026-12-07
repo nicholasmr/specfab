@@ -1,20 +1,21 @@
-# N. M. Rathmann <rathmann@nbi.ku.dk>, 2021-2023
+# N. M. Rathmann <rathmann@nbi.ku.dk>, 2021-
 
+#import code # code.interact(local=locals())
 import numpy as np
 import scipy.special as sp
-#import code # code.interact(local=locals())
 
-from .discrete import cart2sph
-from .specfabpy import specfabpy as sf__ # sf private copy 
+from .utils import cart2sph
+from . import constants as sfconst
 
 import matplotlib.pyplot as plt
 from matplotlib import rcParams, rc
 from matplotlib.offsetbox import AnchoredText
+from matplotlib.colors import LinearSegmentedColormap
 import matplotlib.ticker as mticker
 import matplotlib.colors
 import cartopy.crs as ccrs
 
-from mpl_toolkits.mplot3d import Axes3D
+#from mpl_toolkits.mplot3d import Axes3D
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 
 import cmasher as cmr
@@ -56,7 +57,6 @@ c_dbrown = '#8c510a'
 ### Common constants
 
 fontsize_default = 12
-isodist = 1/(4*np.pi) # value of ODF=n/N if isotropic and normalized
 
 ### Aux
 
@@ -65,7 +65,7 @@ kwargs_cb_default = {}
 
 ### Routines
 
-def plotS2field(ax, F, lon, lat, kwargs_cf={}, \
+def plotS2field(ax, F, lat, lon, kwargs_cf={}, \
             showcb=True, kwargs_cb=kwargs_cb_default, \
             showgl=True, kwargs_gl=kwargs_gl_default, \
     ):
@@ -90,7 +90,7 @@ def plotODF(nlm, lm, ax, \
         showcb=True, showgl=True, hidetruncerr=True, # options/flags \
         norm=True, normpctl=False, latres=50, lonres=2*50, nchunk=None, # general \
         cmap='Greys', lvlset='iso-up', # colormap and lvls \ 
-        cbfraction=0.075, cbaspect=9, cborientation='horizontal', cbpad=0.1, cblabel='$n/N$ (ODF)', cblabelpad=None, cbtickintvl=4, extend=None, # colorbar \
+        cbfraction=0.075, cbaspect=9, cborientation='horizontal', cbpad=0.1, cblabel='ODF', cblabelpad=None, cbtickintvl=4, extend=None, # colorbar \
         kwargs_gl=kwargs_gl_default, # grid lines \
     ):
     
@@ -105,7 +105,7 @@ def plotODF(nlm, lm, ax, \
     nlm = np.divide(nlm, N)
     
     ### Discretize distribution on regular grid for contourf() 
-    (F, lat, lon) = discretize(nlm, lm, latres, lonres)
+    (F, lat, lon) = discretize(nlm, lm, latres=latres, lonres=lonres)
     if hidetruncerr: F[F<0] = 1e-10 # ignore numerical/truncation errors    
 
     if normpctl: F /= np.percentile(F, normpctl)
@@ -125,12 +125,12 @@ def plotODF(nlm, lm, ax, \
             lvls  = isodist*np.arange(0,8+0.1)
             lvlfmt = lambda x,pos:'0' if x<1e-10 else r'$%i/(4\pi)$'%(x/isodist)
         else: 
-            raise ValueError('sfplt.plotODF(): Note sure what to do with passed lvlset; should be "iso-up", "zero-up" or list [lvls0, lvlmul, lvlfmt]')
+            raise ValueError('plotting.plotODF(): Note sure what to do with passed lvlset; should be "iso-up", "zero-up" or list [lvls0, lvlmul, lvlfmt]')
     elif isinstance(lvlset, (list, tuple)) and len(lvlset) == 2:
         (lvls, lvlfmt) = lvlset # unpack and assume these are parse correctly
     else:
         print('lvlset=',lvlset)
-        raise ValueError('sfplt.plotODF(): Note sure what to do with passed lvlset; should be "iso-up", "zero-up" or list [lvls0, lvlmul, lvlfmt]')
+        raise ValueError('plotting.plotODF(): Note sure what to do with passed lvlset; should be "iso-up", "zero-up" or list [lvls0, lvlmul, lvlfmt]')
 
     ### Set nchunk if distribution is close to isotropic 
     if np.sum(np.abs(nlm[1:])) < 0.05*np.real(nlm[0]): nchunk = 20
@@ -139,7 +139,7 @@ def plotODF(nlm, lm, ax, \
     # "nchunk" argument must be larger than 0 for isotropic distributions to be plotted correctly, else 0 is best choice.
     kwargs_cf = dict(levels=lvls, cmap=cmap, nchunk=nchunk, extend=extend if (extend is not None) else ('max' if lvls[0]<1e-10 else 'both'))
     kwargs_cb = dict(ticks=lvls[::cbtickintvl], fraction=cbfraction, aspect=cbaspect, orientation=cborientation, pad=cbpad)
-    hodf, hcb = plotS2field(ax, F, lon, lat, kwargs_cf=kwargs_cf, showcb=showcb, kwargs_cb=kwargs_cb, showgl=showgl, kwargs_gl=kwargs_gl)
+    hodf, hcb = plotS2field(ax, F, lat, lon, kwargs_cf=kwargs_cf, showcb=showcb, kwargs_cb=kwargs_cb, showgl=showgl, kwargs_gl=kwargs_gl)
     #ax.set_facecolor(color_bad) # Set different color for bad (masked) values (default white)
     
     ### Adjust colorbar
@@ -165,23 +165,23 @@ def plotcoordaxes(ax, geo, axislabels='xi', color=c_dred, fontsize=None, negaxes
         elif axislabels == 'vuei':    lbls = [r'$\vu{e}_1$',r'$\vu{e}_2$',r'$\vu{e}_3$']
         elif axislabels == 'vmi':     lbls = [r'$\vb{m}_1$',r'$\vb{m}_2$',r'$\vb{m}_3$']
         elif axislabels == 'vunt':    lbls = [r'$\vu{t}$',r'$\vu{n}$',r'$\vu{z}$']
-        else: raise ValueError('sfplt.plotcoordinateaxes(): Note sure what to do with passed axislabels.')
+        else: raise ValueError('plotting.plotcoordinateaxes(): Note sure what to do with passed axislabels.')
     elif isinstance(axislabels, list) and len(axislabels) == 3:
         lbls = axislabels
     else:
-        raise ValueError('sfplt.plotcoordinateaxes(): Note sure what to do with passed axislabels.')
+        raise ValueError('plotting.plotcoordinateaxes(): Note sure what to do with passed axislabels.')
     
     kwargs = dict(ha='center', va='center', transform=geo, color=color)
     if fontsize is not None: kwargs['fontsize'] = fontsize
 
-    ax.text(0,  0, lbls[0], **kwargs)
-    ax.text(90, 0, lbls[1], **kwargs)
-    ax.text(0, 90, lbls[2], **kwargs)
+    if isvisible(ax, 0,  0): ax.text(0,  0, lbls[0], **kwargs)
+    if isvisible(ax, 90, 0): ax.text(90, 0, lbls[1], **kwargs)
+    if isvisible(ax, 0, 90): ax.text(0, 90, lbls[2], **kwargs)
             
     if negaxes:
         dphi = 180
-        ax.text(dphi+0,  0, r'$-%s'%lbls[0][1:], **kwargs)
-        ax.text(dphi+90, 0, r'$-%s'%lbls[1][1:], **kwargs)
+        if isvisible(ax, dphi+0,  0): ax.text(dphi+0,  0, r'$-%s'%lbls[0][1:], **kwargs)
+        if isvisible(ax, dphi+90, 0): ax.text(dphi+90, 0, r'$-%s'%lbls[1][1:], **kwargs)
             
             
 def plotmi(ax, mi, geo, marker='.', ms=9, markeredgewidth=1.0, colors=(c_dred,), markeredgecolor=(None,), **kwargs):
@@ -199,23 +199,21 @@ def plotmi(ax, mi, geo, marker='.', ms=9, markeredgewidth=1.0, colors=(c_dred,),
         plotS2point(ax, -mi[kk], **kwargs_default, **kw_color, **kwargs)
             
 
-def discretize(nlm, lm, latres, lonres):
+def discretize(nlm, lm, latres=50, lonres=2*50):
 
     """
     Sample distribution on equispaced lat--lon grid
     """
 
-    vcolat = np.linspace(0,   np.pi, latres) # vector
-    vlon   = np.linspace(0, 2*np.pi, lonres) # vector
-    lon, colat = np.meshgrid(vlon, vcolat) # gridded (matrix)
-    lat = np.pi/2-colat
+    (colat,lat,lon, vcolat,vlon) = S2grid(latres, lonres)
 
     nlmlen_from_nlm = len(nlm)
     nlmlen_from_lm = lm.shape[1]
     if nlmlen_from_nlm != nlmlen_from_lm: 
         nlmlen = np.amin([nlmlen_from_nlm,nlmlen_from_lm]) # pick smallest common range and continue (this is probably what the user wants)
-        warnstr = 'sfplt.discretize(): dimensions of nlm (%i) and lm (%i) do not match, setting nlm_len=%i'%(nlmlen_from_nlm, nlmlen_from_lm, nlmlen)
-        warnings.warn(warnstr)
+        # ignore warning
+        #warnstr = 'plotting.discretize(): dimensions of nlm (%i) and lm (%i) do not match, setting nlm_len=%i'%(nlmlen_from_nlm, nlmlen_from_lm, nlmlen)
+        #warnings.warn(warnstr)
     else:
         nlmlen = nlmlen_from_nlm
         
@@ -223,6 +221,18 @@ def discretize(nlm, lm, latres, lonres):
 
     return (F, lat, lon)
     
+def S2grid(latres, lonres):
+    ### Helper
+    vcolat = np.linspace(0,   np.pi, latres) # vector
+    vlon   = np.linspace(0, 2*np.pi, lonres) # vector
+    lon, colat = np.meshgrid(vlon, vcolat) # gridded (matrix)
+    lat = np.pi/2-colat
+    return (colat,lat,lon, vcolat,vlon)
+    
+def isvisible(ax, lon, lat):
+    ### Helper
+    x, y = ax.projection.transform_point(lon, lat, ax.projection.as_geodetic())
+    return np.isfinite(x) and np.isfinite(y)
     
 def plotS2point(ax, v, *args, **kwargs):
 
@@ -230,11 +240,8 @@ def plotS2point(ax, v, *args, **kwargs):
     Plot point on S2: wraps plt.plot()
     """
 
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        warnings.filterwarnings("ignore", message="posx and posy should be finite values")
-        lat, colat, lon = cart2sph(v, deg=True); 
-        return ax.plot([lon],[lat], *args, **kwargs)
+    lat, colat, lon = cart2sph(v, deg=True); 
+    return ax.plot([lon],[lat], *args, **kwargs) if isvisible(ax, lon, lat) else None
     
     
 def plotS2text(ax, v, text, *args, **kwargs):
@@ -243,11 +250,8 @@ def plotS2text(ax, v, text, *args, **kwargs):
     Plot text on S2: wraps plt.text()
     """
 
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        warnings.filterwarnings("ignore", message="posx and posy should be finite values")
-        lat, colat, lon = cart2sph(v, deg=True); 
-        return ax.text(lon, lat, text, ha='center', va='center', **kwargs)
+    lat, colat, lon = cart2sph(v, deg=True); 
+    return ax.text(lon, lat, text, ha='center', va='center', **kwargs) if isvisible(ax, lon, lat) else None
 
 
 def getprojection(rotation=45, inclination=45):
@@ -263,7 +267,7 @@ def getprojection(rotation=45, inclination=45):
     return geo, prj
     
     
-def setfont_tex(fontfamily='serif', sansserif=['Times'], fontsize=fontsize_default):
+def setfont_tex(fontfamily='serif', sansserif=['Times'], fontsize=fontsize_default, texfont='tx'):
 
     """
     Set latex-style fonts for math etc.
@@ -271,8 +275,9 @@ def setfont_tex(fontfamily='serif', sansserif=['Times'], fontsize=fontsize_defau
 
     rc('font',**{'family':fontfamily, 'sans-serif':sansserif, 'size':fontsize})
     rc('text', usetex=True)
-    rcParams['text.latex.preamble'] = r'\usepackage{amsmath} \usepackage{amssymb} \usepackage{physics} \usepackage{txfonts} \usepackage{siunitx} \DeclareSIUnit\year{a}'
-
+    texfontpackage = r'\usepackage{txfonts}'
+    if texfont=='pazo': texfontpackage = r'\usepackage[sc]{mathpazo}'
+    rcParams['text.latex.preamble'] = r'\usepackage{amsmath} \usepackage{amssymb} \usepackage{physics} %s \usepackage{siunitx} \DeclareSIUnit\year{a}'%(texfontpackage)
     return fontsize
     
  
@@ -285,7 +290,41 @@ def panellabel(ax, loc, txt, frameon=True, alpha=1.0, fontsize=fontsize_default,
     at = AnchoredText(txt, loc=loc, prop=dict(size=fontsize), frameon=frameon, pad=pad, bbox_to_anchor=bbox, bbox_transform=ax.transAxes)
     at.patch.set_linewidth(0.7)
     ax.add_artist(at)
+    
 
+def mtexcmap():
+
+    """
+    MTEX-like colormap
+    """
+    
+    sampled_colors = np.array([
+    #    [1.000, 1.000, 1.000],
+        [0.584, 0.000, 0.000],
+        [0.890, 0.000, 0.000],
+        [1.000, 0.153, 0.000],
+        [1.000, 0.435, 0.000],
+        [1.000, 0.718, 0.000],
+        [0.902, 1.000, 0.000],
+        [0.620, 1.000, 0.000],
+        [0.341, 1.000, 0.000],
+        [0.059, 1.000, 0.000],
+        [0.000, 1.000, 0.224],
+        [0.000, 1.000, 0.506],
+        [0.000, 1.000, 0.788],
+        [0.000, 0.847, 1.000],
+        [0.000, 0.565, 1.000],
+        [0.000, 0.282, 1.000],
+        [0.000, 0.000, 1.000],
+        [0.235, 0.235, 1.000],
+        [0.471, 0.471, 1.000],
+        [0.706, 0.706, 1.000],
+        [0.941, 0.941, 1.000]
+    ])    
+    sampled_positions = np.linspace(0, 1, len(sampled_colors)) # Generate equally spaced positions from 0..1
+    mtex_cmap = LinearSegmentedColormap.from_list("mtex_like", list(zip(sampled_positions, np.flipud(sampled_colors))))
+    return mtex_cmap
+    
 
 def plotODFinset(ax,fig,prj, nlm,lm, arrang,arrlen,pad,anchor, W,H, title='', fstitle=12, ytitle=None, nchunk=None, \
                     pad0mul=0, cmap='Greys', lvlset='iso-up', showcb=True, carr=c_vdgray, lwarr=1.5, arrscale=18):
@@ -297,7 +336,7 @@ def plotODFinset(ax,fig,prj, nlm,lm, arrang,arrlen,pad,anchor, W,H, title='', fs
     arr = arrlen*np.array([np.cos(np.deg2rad(arrang)),np.sin(np.deg2rad(arrang))])
     darr = pad*arr
 
-    n20, n40 = np.real(nlm[sf__.I20]/nlm[0]), np.real(nlm[sf__.I40]/nlm[0])
+    n20, n40 = np.real(nlm[sfconst.I20]/nlm[0]), np.real(nlm[sfconst.I40]/nlm[0])
     xy0 = (n20+darr[0], n40+darr[1]) # arrow start
     xy1 = (n20+arr[0], n40+arr[1]) # arrow tip
 
@@ -431,34 +470,56 @@ def _plotparcel_side(ax, pi, F, alpha, lw, ls, facecolor, edgecolor, zorder=5):
     ax.add_collection3d(coll)
     
     
-def sph_harm_P(l,m, colat,lon, dtype=np.complex128):
-    ### Vector spherical harmonic P_l^m = grad(Y_l^m)
-    c, c2, s, zero = np.cos(colat), np.cos(2*colat), np.sin(colat), 0*colat
-    if l==2:
-        a0 = -3/2*np.sqrt(5/np.pi)
-        a1 = -np.sqrt(15/(8*np.pi))
-        if abs(m)==0: P =  a0 * np.exp(0j*lon) * np.array([s*c, zero], dtype=dtype)
-        if abs(m)==1: P =  a1 * np.exp(1j*lon) * np.array([c2,  1j*c], dtype=dtype)
-        if abs(m)==2: P = -a1 * np.exp(2j*lon) * np.array([s*c, 1j*s], dtype=dtype)
-    else:
-        P = np.array([zero, zero], dtype=dtype) # l not supported, set P to zero
-    return P if m>=0 else (-1)**(abs(m))*np.conjugate(P)
-    
+### Vector Spherical Harmonic (VSH) expansion series    
 
-def sph_harm_Q(l,m, colat,lon, dtype=np.complex128):
-    ### Vector spherical harmonic Q_l^m = r \cross grad(Y_l^m) 
-    c, s, zero = np.cos(colat), np.sin(colat), 0*colat
-    if l==1:
-        a0 = -np.sqrt(3/(4*np.pi))
-        a1 = +np.sqrt(3/(8*np.pi))
-        if abs(m)==0: Q = a0 * np.exp(0j*lon) * np.array([zero, s], dtype=dtype)
-        if abs(m)==1: Q = a1 * np.exp(1j*lon) * np.array([zero+1j, -c], dtype=dtype)
+
+def plotQlm(ax, l,m, \
+        lvls=np.arange(0, 0.5+0.01, 0.1), arrscale=4, cbtickintvl=2, cbaspect=9, cmap='RdPu'
+    ):
+
+    if l!=1: raise ValueError('Only l=1 is supported')
+
+    ulm, hlm = np.zeros(sfconst.L4len, dtype=np.complex64), np.zeros(sfconst.L1len, dtype=np.complex64)
+
+    IL0 = sfconst.L1rng[1] # m=0 index
+    if m==0:
+        clbl=r'$\norm*{\vb{Q}_1^0}$'
+        hlm[IL0] = 1
     else:
-        Q = np.array([zero, zero], dtype=dtype) # l not supported, set Q to zero
-    return Q if m>=0 else (-1)**(abs(m))*np.conjugate(Q)
+        clbl=r'$\norm*{\frac{1}{\sqrt{2}}\vb{Q}_{1}^{%i} + \text{c.c.}}$'%(m)
+        a = 1/np.sqrt(2) * np.exp(1j*np.deg2rad(0))
+        hlm[IL0+abs(m)] = a
+        hlm[IL0-abs(m)] = a if (m%2 == 0) else -np.conj(a)
+
+    kwplot=dict(lvls=lvls, arrscale=arrscale, cbtickintvl=cbtickintvl, cbaspect=cbaspect, cmap=cmap)    
+    # negative sign of coefficients is because Plm and Qlm coefficients are plm=-ulm, qlm=-hlm 
+    plotcdot(ax, -ulm, -hlm, cblabel=clbl, **kwplot)
     
-   
-def plot_VSH(plm, qlm, ax, \
+    
+def plotPlm(ax, l,m, \
+        lvls=np.arange(0, 1+0.01, 0.25), arrscale=7.5, cbtickintvl=2, cbaspect=9, cmap='GnBu'
+    ):
+
+    if not(l==2 or l==4): raise ValueError('Only l=2,4 are supported')
+
+    ulm, hlm = np.zeros(sfconst.L4len, dtype=np.complex64), np.zeros(sfconst.L1len, dtype=np.complex64)
+
+    IL0 = sfconst.IL0[l] # m=0 index
+    if m==0:
+        clbl=r'$\norm*{\vb{P}_{%i}^0}$'%(l)
+        ulm[IL0] = 1
+    else:
+        clbl=r'$\norm*{\frac{1}{\sqrt{2}}\vb{P}_{%i}^{%i} + \text{c.c.}}$'%(l,m)
+        a = 1/np.sqrt(2) * np.exp(1j*np.deg2rad(0))
+        ulm[IL0+abs(m)] = a
+        ulm[IL0-abs(m)] = a if (m%2 == 0) else -np.conj(a)
+
+    kwplot=dict(lvls=lvls, arrscale=arrscale, cbtickintvl=cbtickintvl, cbaspect=cbaspect, cmap=cmap)    
+    # negative sign of coefficients is because Plm and Qlm coefficients are plm=-ulm, qlm=-hlm 
+    plotcdot(ax, -ulm, -hlm, cblabel=clbl, **kwplot)
+    
+    
+def plotcdot(ax, ulm, hlm, \
         showcb=True, showgl=True, hidetruncerr=True, # options/flags \
         norm=None, resmul=10, lresmul=1, nchunk=None, # general \
         cmap='YlOrBr', lvls=np.arange(0, 0.8+0.01, 0.2), # colormap and lvls \ 
@@ -470,23 +531,28 @@ def plot_VSH(plm, qlm, ax, \
     ):
     
     """
-    Plot Vector Spherical Harmonic (VSH) expansion series for lattice rotation velocity field
+    Plot c-axis velocity field, expanded in terms of a vector spherical harmonic (VSH) series
 
-    Assumes:
-    --------
-    plm = [p_2^{-2}, p_2^{-1}, p_2^{0}, p_2^{1}, p_2^{2}]
-    qlm = [          q_1^{-1}, q_1^{0}, p_1^{1}         ]
+    The c-axis velocity is dc/dt = -grad(U) - c x grad(H), where grad is the angular gradient on S^2, and:
+    ::  U = sum_{l,m} u_l^m Y_l^m (gradient flow) 
+    ::  H = sum_{l,m} h_l^m Y_l^m (streamline flow)
     """
+    
+    if len(hlm) != sfconst.L1len: 
+        raise ValueError('plot_cdot(): hlm should have length corresponding to lmax=1')
+    
+    if not (len(ulm) == sfconst.L2len or len(ulm) == sfconst.L4len): 
+        raise ValueError('plot_cdot(): ulm should have length corresponding to lmax=2 or lmax=4')
     
     ### Setup grid 
     
-    # High-res
-    vcolat = np.linspace(0,   np.pi, 10*resmul) # vector
-    vlon   = np.linspace(0, 2*np.pi, 20*resmul) # vector
-    lon, colat = np.meshgrid(vlon, vcolat) # gridded
-    lat = np.pi/2-colat # gridded
+    latres = 10*resmul
+    lonres = 20*resmul
+    
+    # High-res for contours
+    (colat,lat,lon, vcolat,vlon) = S2grid(latres, lonres)
         
-    # Low-res
+    # Low-res for quiver (arrows)
     dlat0 = np.deg2rad(30)
     vcolat2 = np.linspace(dlat0, np.pi-dlat0, 6*lresmul)
     lon2, colat2 = [], []
@@ -499,13 +565,16 @@ def plot_VSH(plm, qlm, ax, \
     lat2 = np.pi/2-colat2
 
     ### Sample field
+
+    lP, mP = sfconst.lm[0,:],  sfconst.lm[1,:]
+    lQ, mQ = sfconst.lmQ[0,:], sfconst.lmQ[1,:]
     
-    F_P = np.array([plm[2+m]*sph_harm_P(2, m, colat, lon) for m in np.arange(-2,2+1) ])
-    F_Q = np.array([qlm[1+m]*sph_harm_Q(1, m, colat, lon) for m in np.arange(-1,1+1) ])
+    F_P = np.array([ -ui*sph_harm_P(lP[ii], mP[ii], colat, lon) for ii, ui in enumerate(ulm) ])
+    F_Q = np.array([ -hi*sph_harm_Q(lQ[ii], mQ[ii], colat, lon) for ii, hi in enumerate(hlm) ])
     F_high = np.real(np.sum(F_P, axis=0) + np.sum(F_Q, axis=0))
 
-    F_P = np.array([plm[2+m]*sph_harm_P(2, m, colat2, lon2) for m in np.arange(-2,2+1) ])
-    F_Q = np.array([qlm[1+m]*sph_harm_Q(1, m, colat2, lon2) for m in np.arange(-1,1+1) ])
+    F_P = np.array([ -ui*sph_harm_P(lP[ii], mP[ii], colat2, lon2) for ii, ui in enumerate(ulm) ])
+    F_Q = np.array([ -hi*sph_harm_Q(lQ[ii], mQ[ii], colat2, lon2) for ii, hi in enumerate(hlm) ])
     F_low = np.real(np.sum(F_P, axis=0) + np.sum(F_Q, axis=0))
 
     ### Plot magnitude 
@@ -513,12 +582,11 @@ def plot_VSH(plm, qlm, ax, \
     mag = np.sqrt(F_high[0]*np.conjugate(F_high[0]) + F_high[1]*np.conjugate(F_high[1]))
     mag = np.real(mag)
 
-    if norm is not None:
-        mag /= norm
+    if norm is not None: mag /= norm
 
     kwargs_cf = dict(levels=lvls, cmap=cmap, nchunk=nchunk, extend=extend if (extend is not None) else ('max' if lvls[0]<1e-10 else 'both'))
     kwargs_cb = dict(ticks=lvls[::cbtickintvl], fraction=cbfraction, aspect=cbaspect, orientation=cborientation, pad=cbpad)
-    hvsh, hcb = plotS2field(ax, mag, lon, lat, \
+    h, hcb = plotS2field(ax, mag, lat, lon, \
         kwargs_cf=kwargs_cf, showcb=showcb, kwargs_cb=kwargs_cb, showgl=showgl, kwargs_gl=kwargs_gl)
 
     ### Plot vector arrows
@@ -540,5 +608,48 @@ def plot_VSH(plm, qlm, ax, \
         
     ### Return handles
     
-    return hvsh, hcb, QV1
+    return h, hcb, QV1
+
+
+def sph_harm_P(l,m, colat,lon, dtype=np.complex128):
+    ### Vector spherical harmonic P_l^m = grad(Y_l^m)
+    zero = 0*colat
+    c, s   = np.cos(colat),    np.sin(colat)
+    c2, s2 = np.power(c,2), np.power(s,2)
+    if l==2:
+        a0 = -3/2*np.sqrt(5/np.pi)
+        a1 = -np.sqrt(15/(8*np.pi))
+        a2 = -a1
+        if abs(m)==0: P = a0 * np.exp(0j*lon) * np.array([s*c,   zero], dtype=dtype)
+        if abs(m)==1: P = a1 * np.exp(1j*lon) * np.array([c2-s2, 1j*c], dtype=dtype)
+        if abs(m)==2: P = a2 * np.exp(2j*lon) * np.array([s*c,   1j*s], dtype=dtype)
+    elif l==4:
+        s3, c4 = np.power(s,3), np.power(c,4)
+        b0 = -15/(4*np.sqrt(np.pi))
+        b1 = -(3/8)*np.sqrt(5/np.pi)
+        b2 = +(3/4)*np.sqrt(5/(2*np.pi))
+        b3 = -(3/8)*np.sqrt(35/np.pi)
+        b4 = +(3/4)*np.sqrt(35/(2*np.pi))
+        if abs(m)==0: P = b0 * np.exp(0j*lon) * np.array([s*c*(7*c2-3),   zero],          dtype=dtype)
+        if abs(m)==1: P = b1 * np.exp(1j*lon) * np.array([28*c4-27*c2+3,  1j*c*(7*c2-3)], dtype=dtype)
+        if abs(m)==2: P = b2 * np.exp(2j*lon) * np.array([2*s*c*(7*c2-4), 1j*s*(7*c2-1)], dtype=dtype)
+        if abs(m)==3: P = b3 * np.exp(3j*lon) * np.array([s2*(4*c2-1),    1j*3*s2*c],     dtype=dtype)
+        if abs(m)==4: P = b4 * np.exp(4j*lon) * np.array([s3*c,           1j*s3],         dtype=dtype)
+    else:
+        P = np.array([zero, zero], dtype=dtype) # l not supported, set P to zero
+    return P if m>=0 else (-1)**(abs(m))*np.conjugate(P)
+    
+
+def sph_harm_Q(l,m, colat,lon, dtype=np.complex128):
+    ### Vector spherical harmonic Q_l^m = r \cross grad(Y_l^m) 
+    c, s, zero = np.cos(colat), np.sin(colat), 0*colat
+    if l==1:
+        a0 = -np.sqrt(3/(4*np.pi))
+        a1 = +np.sqrt(3/(8*np.pi))
+        if abs(m)==0: Q = a0 * np.exp(0j*lon) * np.array([zero, s], dtype=dtype)
+        if abs(m)==1: Q = a1 * np.exp(1j*lon) * np.array([zero+1j, -c], dtype=dtype)
+    else:
+        Q = np.array([zero, zero], dtype=dtype) # l not supported, set Q to zero
+    return Q if m>=0 else (-1)**(abs(m))*np.conjugate(Q)
+
 

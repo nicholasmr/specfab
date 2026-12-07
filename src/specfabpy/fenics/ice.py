@@ -1,119 +1,175 @@
-#!/usr/bin/python3
-# Nicholas M. Rathmann <rathmann@nbi.ku.dk>
-
-import copy, code # code.interact(local=locals())
+# N. M. Rathmann <rathmann@nbi.ku.dk>, 2022-
 
 import numpy as np
 import matplotlib.tri as tri
-
-from .. import constants as sfconst
-from .CPO import *
-from .enhancementfactor import *
+from dolfin import *
+from .CPO import CPO
+from .. import parameters as sfparams, utils, moments, viscoplastic, elastic
+from .rheology import Orthotropic, Isotropic
 
 class IceFabric(CPO):
 
-    def __init__(
-        self, mesh, boundaries, L, *args, 
-        nu_multiplier=1, nu_realspace=1e-3, modelplane='xz', symframe=-1, 
-        enhancementmodel='LTS', Eij_grain=(1,1), alpha=0, n_grain=1, CAFFE_params=(0.1, 10), n_EIE=3, 
-        ds=None, nvec=None, setextra=True, 
-        Cij=sfconst.ice['elastic']['Bennett1968'], rho=sfconst.ice['density'], **kwargs
-    ): 
+    AQ_DDRX__L23_EDC = (4.3e7, 3.36e4)  # EDC calibration by Lilien et al., 2023, p7
+    AQ_DDRX__L23_lab = (1.91e7, 3.36e4) # Lab calibration by Lilien et al., 2023, p7
+    
+    
+    def __init__(self, mesh, boundaries, *args, **kwargs): 
 
-        ### Check args
-        # ...done in CPO() and EnhancementFactor()
-
-        ### Setup
-
-        # CPO class
-        self.setextra = setextra # set Eij, E_CAFFE, pfJ, etc. on every state update?
-        super().__init__(mesh, boundaries, L, nu_multiplier=nu_multiplier, nu_realspace=nu_realspace, modelplane=modelplane, ds=ds, nvec=nvec, **kwargs)
-
-        # specfab
-        self.enhancementmodel = enhancementmodel # 'LTS', 'DECAF', ...
-        self.CAFFE_params = CAFFE_params # (Emin, Emax)
-        self.n_EIE = n_EIE
-        self.Lame_grain = self.sf.Cij_to_Lame_tranisotropic(Cij) 
-        self.rho = rho
-
-        # EnhancementFactor class
-        self.symframe = symframe
-        if   self.enhancementmodel == 'LTS':   homoparams = (Eij_grain, alpha, n_grain)
-        elif self.enhancementmodel == 'DECAF': homoparams = CAFFE_params
-        else: homoparams = ()
-        self.enhancementfactor = EnhancementFactor(mesh, L, enhancementmodel=enhancementmodel, homoparams=homoparams, modelplane=modelplane, symframe=symframe)
-
-        ### Finish up
-        
-        self.initialize() # isotropic
+        ### Init
+        super().__init__(mesh, boundaries, **kwargs) # kwargs are used to initialize CPO class (passthrough)
+        self.initialize() # as isotropic
         self.set_BCs([], [], []) # no BCs
+        
+        ### Viscoplastic params
+        self.gEi, self.alpha, self.gn                   = sfparams.ice['viscoplastic']['LTS'] # (grain enhancements, taylor--sachs weight, grain powerlaw exponent) 
+        self.Emin_CAFFE, self.Emax_CAFFE, self.gn_CAFFE = sfparams.ice['viscoplastic']['CAFFE']
+        self.Emin_DECAF, self.Emax_DECAF, self.gn_DECAF = sfparams.ice['viscoplastic']['DECAF']
 
-        
-    def initialize(self, *args, **kwargs):
-        super().initialize(*args, **kwargs)
-        self._setaux()
-        
-    def set_state(self, *args, **kwargs):
-        super().set_state(*args, **kwargs)
-        self._setaux()
-        
-    def evolve(self, u, *args, **kwargs):
-        super().evolve(u, *args, **kwargs)
-        self._setaux(u=u)
+        ### Elastic params
+        self.Lame_grain = elastic.Cij_to_Lame_tiso(sfparams.ice['elastic']['Bennett1968']) 
+        self.rho = sfparams.ice['density']
 
-    def solvesteady(self, u, S, **kwargs):
-        super().solvesteady(u, S, **kwargs)
-        self._setaux(u=u)
+
+    def Ei(self, ei=(), model='LTS', to_numpy=False, elebased=False):
+    
+        ### Bulk enhancement factors wrt axes ei=(e1,e2,e3)
+
+        if   len(ei) == 0:          ei = self.mi_np.swapaxes(0,1) # use CPO eigenframe (mi[node,i,xyz]) so that Ei are eigenenhancements
+        elif len(ei[0].shape) == 1: ei = utils.ei_tile(ei, self.numdofs0) # ei[i][node,xyz] = (e1[node,xyz], e2, e3)
+
+        if model == 'LTS':
+            if self.gn != 1: raise ValueError('Ice.Ei(): only gn = 1 (linear viscous grains) is supported')
+            if not(0 <= self.alpha <= 1): raise ValueError('Ice.Ei(): alpha should be between 0 and 1')
+            Ei_np = viscoplastic.Ei_tiso_arr(self.nlm_np, *ei, self.gEi, self.alpha, self.gn) # [node, Voigt index 1--6]
+            # Set erroneously negative E_ij to a very small value (flow inhibiting), since can be slightly 
+            # negative when it should be very small but positive if truncation L is not large enough in transient CPO modelling
+            Ei_np[Ei_np < 0] = 1e-2 
         
-    def _setaux(self, u=None):
-        if self.setextra:
-            self.mi, self.Eij, self.lami = self.get_Eij()
-            self.xi, self.Exij, _        = self.get_Eij(ei=np.eye(3))
-            # unpack above eigenframe fields for convenience
-            self.m1, self.m2, self.m3 = self.mi # rheological symmetry directions
-            self.E11, self.E22, self.E33, self.E23, self.E31, self.E12 = self.Eij  # eigenenhancements
-            self.Exx, self.Eyy, self.Ezz, self.Eyz, self.Exz, self.Exy = self.Exij # Cartesian enhancements
-            self.lam1, self.lam2, self.lam3 = self.lami # fabric eigenvalues \lambda_i (not a2 eigenvalues unless symframe=-1)
-            # additional fields...
-            self.pfJ = self.get_pfJ()
-            if u is not None: 
-                self.E_CAFFE = self.get_E_CAFFE(u)
-                self.E_EIE   = self.get_E_EIE(u, self.Eij, self.mi)
+        elif model == 'DECAF':
+            Ei_np = viscoplastic.Ei_tiso_DECAF_arr(self.nlm_np, *ei, self.Emin_DECAF, self.Emax_DECAF) # [node, Voigt index 1--6]
+
+        Ei = [Function(self.R) for _ in range(6)]
+        for kk in range(6): Ei[kk].vector()[:] = Ei_np[:,kk]
+        if elebased: return [self.elebased(Ei[ii]) for ii in range(6)]
+        if np:       return [self.to_numpy(Ei[ii]) for ii in range(6)]
+       
+       
+    def E_CAFFE(self, u, D=None, to_numpy=False, elebased=False):
+
+        ### CAFFE model (Placidi et al., 2010)
+
+        if D is None: 
+            D = project(sym(grad(u)), self.G, **self.kw_project).vector()[:]
+            D3 = self.mat3d(D)
+        else:         
+            D3 = project(D, self.T).vector().get_local().reshape((-1, 3, 3))
+        
+        E = Function(self.R)
+        E.vector()[:] = viscoplastic.E_CAFFE_arr(self.nlm_np, D3, self.Emin_CAFFE, self.Emax_CAFFE, self.gn_CAFFE)[:]
+        if elebased: return self.to_elebased(E)
+        else:        return self.to_numpy(E) if to_numpy else E
+       
             
-    def get_pfJ(self, *args, **kwargs):
-        return self.enhancementfactor.pfJ(self.s, *args, **kwargs)
-            
-    def get_E_CAFFE(self, u, *args, **kwargs):
-        return self.enhancementfactor.E_CAFFE(self.s, u, Emin=self.CAFFE_params[0], Emax=self.CAFFE_params[1], **kwargs)
+    def E_EIE(self, u, Ei, mi, n, q=None, dim=2, to_numpy=False):
 
-    def get_E_EIE(self, u, Eij, mi, *args, **kwargs):
-        return self.enhancementfactor.E_EIE(u, Eij, mi, self.n_EIE)
+        ### Equivalent isotropic enhancement factor (EIE) 
 
-    def get_Eij(self, ei=(), **kwargs):
-        return self.enhancementfactor.Eij_tranisotropic(self.s, ei=ei, **kwargs)
-
-    def get_elastic_velocities(self, x,y, theta,phi, alpha=1):
-        nlm = self.get_state(x,y)
-        vS1, vS2, vP = sf__.Vi_elastic_tranisotropic(nlm, alpha,self.Lame_grain,self.rho, theta,phi) # calculate elastic phase velocities using specfab
-        return (vP, vS1, vS2)
-
-    def Gamma0(self, u, T, A, Q):
-        ### DDRX rate factor (generic)
-        R = Constant(8.314) # gas constant (J/mol*K)
+        if q is None: q = -n-1 # ideal solution
         D = sym(grad(u))
-        epsE = sqrt(inner(D,D)/2)
-        return project(epsE*Constant(A)*exp(-Constant(Q)/(R*T)), self.R)
+        if dim==2: D = as_tensor(utils.mat3d(D, self.modelplane)) # 2x2 to 3x3 strain-rate tensor
         
-    def Gamma0_Lilien23_EDC(self, u, T, A=4.3e7, Q=3.36e4):
-        return self.Gamma0(u, T, A, Q) # EDC calibration by Lilien et al., 2023, p7
+        ort = Orthotropic(n=Constant(n))
+        iso = Isotropic(  n=Constant(n))
+        Ei = self.Ei(model='LTS')
+        epsE_ort = sqrt(inner(ort.C_inv(D, self.mi, Ei), D)) # effective strain rate
+        epsE_iso = sqrt(inner(iso.C_inv(D),D))
+        EIE = (epsE_ort/epsE_iso)**(q) # equivalent isotropic enhancement factor
+        E = project(EIE, self.R0) # elebased
+        return self.to_numpy(E) if to_numpy else E
 
-    def Gamma0_Lilien23_lab(self, u, T, A=1.91e7, Q=3.36e4):
-        return self.Gamma0(u, T, A, Q) # Lab calibration by Lilien et al., 2023, p7
+
+    def shearfrac_SSA(self, u2, to_numpy=False):
+
+        ### Shear fraction for SSA flows (Graham et al., 2018)
+
+        Q = self.R0 # DG0 (elebased)
+
+        if self.modelplane in ('xy','yz'):
+            z = as_vector([0,0,1])
+            u3 = as_vector([u2[0],u2[1],0])
+            
+        elif self.modelplane == 'xz':
+            z = as_vector([0,1,0])
+            u3 = as_vector([u2[0],0,u2[1]])
         
-    def df2np(self, F, ele=('CG',2), withcoords=False):
-        coords = copy.deepcopy(self.mesh.coordinates().reshape((-1, 2)).T)
-        triang = tri.Triangulation(*coords, triangles=self.mesh.cells())    
-        Q = FunctionSpace(self.mesh, *ele)
-        F_np = project(F,Q).compute_vertex_values(self.mesh)
-        return (triang, F_np, coords) if withcoords else (triang, F_np)
+        omghatD = z # if SSA
+        q = cross(u3, omghatD) # normal
+#        n = project(q/sqrt(dot(q,q)), Qv) # normalize
+        n = q/sqrt(dot(q,q)) # normalize
         
+        D2 = sym(grad(u2))
+        D3 = as_tensor(utils.mat3d(D2, self.modelplane)) # 3x3 strain-rate tensor
+        
+        F = dot(D3,n) - dot(n,dot(D3,n))*n - dot(omghatD,dot(D3,n))*omghatD 
+        eps_prime = sqrt(dot(F,F)) # eqn (7) 
+        
+        eps_E = sqrt(inner(D3,D3)/2)
+        gamma = project(eps_prime/eps_E, Q) # shear fraction; normalized by effective strain rate
+        if to_numpy: gamma = self.to_numpy(gamma)
+                
+        return (gamma, u3, D3, n, Q)
+        
+
+    def chi(self, u2, to_numpy=False):
+
+        ### Fabric compatibility measure chi
+
+        gam, u3, D3, n, Q = self.shearfrac_SSA(u2)
+        G = FunctionSpace(self.mesh, 'DG', 0)
+        gam = project(gam, G)
+
+        D_np = project(D3/sqrt(inner(D3,D3)), self.T).vector()[:] # normalized, flattened entries for all nodes
+                
+        N = outer(n,n) # shear plane normal
+        N_np = project(N/sqrt(inner(N,N)), self.T).vector()[:] # normalize, flattened entries for all nodes
+
+        ### Construct chi nodal-wise
+
+        chi_np = np.zeros((self.numdofs0))
+        gam_np = gam.vector()[:]
+        
+        for nn in self.dofs0: 
+            
+            a2 = moments.a2(self.nlm_np[nn,:])
+            a2 /= np.linalg.norm(a2) 
+
+            I3 = np.arange(nn*9,(nn+1)*9) # flattened entries for tensor at node nn
+            D = np.reshape(D_np[I3], (3,3))
+            N = np.reshape(N_np[I3], (3,3))
+            
+            Dc = 1 - 2*self.coaxiality(D, a2)
+            Nc = 1 -   self.coaxiality(N, a2)/np.sin(np.deg2rad(45))
+            chi_np[nn] = np.sqrt((1-gam_np[nn])*Dc**2 + gam_np[nn]*Nc**2)
+
+        chi = Function(G)
+        chi.vector()[:] = chi_np[:]
+        chi = project(chi, Q) # elebased
+        return self.to_numpy(chi) if to_numpy else chi
+
+
+    def coaxiality(self, A, B):
+
+        ### Measure of coaxiality between A and B
+    
+        C = np.matmul(A,B) - np.matmul(B,A) # commutator
+        C2 = np.linalg.norm(C) # Frobenius (two) norm: sqrt(C^T : C)
+        coaxiality = C2
+        return coaxiality
+
+
+    def Vi_elastic(self, x,y, theta,phi, alpha=1):
+    
+        nlm = self.get_state(x,y)
+        vS1, vS2, vP = waveprop.Vi_elastic_tiso(nlm, alpha,self.Lame_grain,self.rho, theta,phi) # calculate elastic phase velocities using specfab
+        return (vP, vS1, vS2)
+               

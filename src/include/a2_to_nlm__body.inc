@@ -1,0 +1,6 @@
+nlm(1) = (1d0/2d0)/Sqrt(Pi)
+nlm(4) = ((-1d0/4d0)*(-2*Sqrt(5d0) + 3*Sqrt(5d0)*a2(1,1) + 3*Sqrt(5d0)*a2(2,2)))/Sqrt(Pi)
+nlm(5) = (Sqrt((15d0/2d0))*(-1d0/2d0)*a2(1,3))/Sqrt(Pi) + ((0,0.5)*Sqrt((15d0/2d0))*a2(2,3))/Sqrt(Pi)
+nlm(6) = ((0,-0.5)*Sqrt((15d0/2d0))*a2(1,2))/Sqrt(Pi) + ((-1d0/8d0)*(-(Sqrt(30d0)*a2(1,1)) + Sqrt(30d0)*a2(2,2)))/Sqrt(Pi)
+nlm(2) = +conjg(nlm(6))
+nlm(3) = -conjg(nlm(5))

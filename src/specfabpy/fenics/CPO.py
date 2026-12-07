@@ -1,377 +1,496 @@
-#!/usr/bin/python3
-# Nicholas M. Rathmann <rathmann@nbi.ku.dk>
+# N. M. Rathmann <rathmann@nbi.ku.dk>, 2022-
 
 """
-FEniCS interface for CPO dynamics using specfab
+DEFINITIONS
+
+s               : fabric state vector [n_0^0, n_2^0, n_2^1, n_2^2, ...], where n_l^m (nlm in code) are the harmonic expansion coefficients
+a2              : 2nd order orientation (structure) tensor 
+lami            : eigenvalues of a2
+mi              : fabric principal directions {m1,m2,m3} (eigenvectors of a2)
+Ei              : directional enhancement factors w.r.t. some frame {e1,e2,e3}, e.g. {m1,m2,m3}
+realreg_nu      : real-space stabilization (multiplicative constant of real-space Laplacian)
+orireg_nu_mul   : multiplier of orientation-space regularization magnitude
+iota            : plastic spin free parameter, iota=1 => deck-of-cards behavior
+Gamma0          : DDRX rate factor so that Gamma=Gamma0*(D-<D>), where D is the deformability
+Lambda0         : CDRX rate factor
 """
 
-import code, copy # code.interact(local=locals())
+#import code, copy # code.interact(local=locals())
+import copy
 import numpy as np
-from datetime import datetime
+import matplotlib.tri as tri
 from dolfin import *
-from ..specfabpy import specfabpy as sf__ # sf private copy 
-from .. import common as sfcom
+from .. import constants, state, utils, reducedrep
 
 class CPO():
     
     """
-    Class representing a single crystallographic axis
+    Class representing the marginal distribution of a single crystallographic axis
     """
 
-    def __init__(self, mesh, boundaries, L, nu_multiplier=1, nu_realspace=1e-3, modelplane='xz', symframe=-1, ds=None, nvec=None, kw_project=None):
+    def __init__(self, mesh, boundaries, L=8, modelplane='xz', ds=None, nvec=None, 
+            realreg_nu=1e-3, realreg_type='uniform', realreg_nu_min=0, 
+            orireg_nu_mul=1, orireg_alt=None, 
+            kw_project=dict(), **kwargs
+        ):
 
-        ### Check args
-        
-        if modelplane not in ['xz', 'xy', 'yz']:
-            raise ValueError('modelplane "%s" not supported'%(modelplane))
+        if modelplane not in ['xz', 'xy', 'yz']: raise ValueError('modelplane "%s" not supported'%(modelplane))
 
         ### Setup
         
         self.mesh, self.boundaries = mesh, boundaries
+        self.modelplane = modelplane
+        self.ISREAL = (self.modelplane=='xz') 
+        self.coords = copy.deepcopy(self.mesh.coordinates().reshape((-1, 2)).T)
+        self.triang = tri.Triangulation(*self.coords, triangles=self.mesh.cells())
+        
         self.ds = ds   if ds   is not None else Measure('ds', domain=self.mesh, subdomain_data=self.boundaries)
         self.n  = nvec if nvec is not None else FacetNormal(self.mesh)
+
         self.L = int(L) # spectral truncation
-        self.USE_REDUCED = True # use reduced representation of fabric state vector 
-        self.symframe = symframe
-        self.modelplane = modelplane
-        self.nu_realspace  = nu_realspace  # Real-space stabilization (multiplicative constant of real-space Laplacian)
-        self.nu_multiplier = nu_multiplier # Multiplier of orientation-space regularization magnitude
+        self.lm, self.nlm_len = state.get_lm(self.L)
+        self.rnlm_len = reducedrep.rnlm_lenvec[self.L]
 
-        self.REALSPACE_REG_EXPO = 1/3-1 # velocity sensitivity exponent for new version of regularization
+        self.rnlm_iso  = [constants.snorm] + [0]*(self.rnlm_len-1) # normalized isotropic state
+        self.rnlm_zero = [0]*(self.rnlm_len)
 
-        ### Initialize fortran module
+        ### Regularization: real space (R^3)
+        # specfab does not use any sophisticated stabilization at this point, but relies a poor-man's (isotropic) laplacian term that simply spatially smooths the solution
         
-        self.sf = sf__
-        self.lm, self.nlm_len_full = self.sf.init(self.L)
-        self.nlm_len = self.sf.get_rnlm_len() if self.USE_REDUCED else self.nlm_len_full # use reduced or full form?
+        self.realreg_type   = realreg_type   # "uniform" (constant laplacian prefactor) or "local" (spatially-varying laplacian prefactor depending on cell size and velocity magnitude)
+        self.realreg_nu     = realreg_nu     # magnitude of laplacian prefactor (strength of R^3 regularization)
+        self.realreg_nu_min = realreg_nu_min # small floor used only for the "local" regularization type; this is the value when velocities are zero
+
+        ### Regularization: orientation space (S^2)
+        # specfab provides a recommended regularization operator (M_REG), which is a optimized hyper-laplacian diffusion for a given truncation L
         
-        ### Function spaces for CPO dynamics
+        self.orireg_nu_mul = orireg_nu_mul # Multiply the default magnitude of orientation-space regularization by this factor
+        self.orireg_alt    = orireg_alt    # If != (None,None) then use this alternative (prefactor, exponent)-pair for hyper-laplacian regularization (overrides the default, optimized pair)
+       
+        ### Function spaces: CPO dynamics
         
         ele = ('CG',1) # ordinary linear elements
         eletype, eleorder = ele
+
+        # state space
         self.Rele = FiniteElement(eletype, self.mesh.ufl_cell(), eleorder)
-        self.Vele = MixedElement([self.Rele]*self.nlm_len) # note: a VectorElement is nothing but a MixedElement combining (multiplying) "dim" copies of a FiniteElement
+        self.Vele = MixedElement([self.Rele]*self.rnlm_len) # note: a VectorElement is nothing but a MixedElement combining (multiplying) "dim" copies of a FiniteElement
         self.R = FunctionSpace(self.mesh, self.Rele) 
         self.V = FunctionSpace(self.mesh, self.Vele)
-        self.G = TensorFunctionSpace(self.mesh, *ele, shape=(2,2)) # strain-rate and spin function space 
         self.numdofs = Function(self.R).vector().local_size() # for MPI support, get vector() size like this. Else could have used: numdofs = self.R.dim()
-
-        # Ranges
-        self.dofs  = range(self.numdofs)
-        self.srng  = range(self.nlm_len)
-
-        if self.modelplane in ('xy','yz'):
-    
-            self.Sele = MixedElement([self.Vele, self.Vele]) # real, imag components
-            self.S = FunctionSpace(self.mesh, self.Sele)
-            self.dofs_re = np.array([ self.S.sub(0).sub(ii).dofmap().dofs() for ii in self.srng ])
-            self.dofs_im = np.array([ self.S.sub(1).sub(ii).dofmap().dofs() for ii in self.srng ])
+        self.dofs = range(self.numdofs)
+        self.srng = range(self.rnlm_len)
         
-            # Test and trial functions
-            self.sr, self.si = TrialFunctions(self.S) # unknowns (real, imag part of nlm coefs)
-            self.wr, self.wi = TestFunctions(self.S)  # weight functions (real, imag part of nlm coefs)
-            self.wr_sub, self.wi_sub = split(self.wr), split(self.wi) # for easy access of each subelement of the mixed element (real, imag parts)
-        
-        elif self.modelplane=='xz':    
-                    
+        # vectors and tensors
+        self.U = VectorFunctionSpace(self.mesh, *ele, dim=3) # for vectors
+        self.U_assigner = FunctionAssigner(self.U, [self.R, self.R, self.R]) # for constructing vectors from their components
+        self.G = TensorFunctionSpace(self.mesh, *ele, shape=(2,2)) # strain-rate and spin function space 
+        self.T = TensorFunctionSpace(self.mesh, *ele, shape=(3,3))
+
+        if self.ISREAL: # xz model plane
             self.Sele = self.Vele
             self.S = self.V
             self.dofs_re = np.array([ self.S.sub(ii).dofmap().dofs() for ii in self.srng ])
-            
             # Test and trial functions
             self.sr = TrialFunction(self.S) # unknowns (real part of nlm coefs)
             self.wr = TestFunction(self.S)  # weight functions (real part of nlm coefs)
             self.sr_sub = split(self.sr)    # for easy access of each subelement
             self.wr_sub = split(self.wr)    # for easy access of each subelement
+        else:
+            self.Sele = MixedElement([self.Vele, self.Vele]) # real, imag components
+            self.S = FunctionSpace(self.mesh, self.Sele)
+            self.dofs_re = np.array([ self.S.sub(0).sub(ii).dofmap().dofs() for ii in self.srng ])
+            self.dofs_im = np.array([ self.S.sub(1).sub(ii).dofmap().dofs() for ii in self.srng ])
+            # Test and trial functions
+            self.sr, self.si = TrialFunctions(self.S) # unknowns (real, imag part of nlm coefs)
+            self.wr, self.wi = TestFunctions(self.S)  # weight functions (real, imag part of nlm coefs)
+            self.wr_sub, self.wi_sub = split(self.wr), split(self.wi) # for easy access of each subelement of the mixed element (real, imag parts)
 
-        ### Solution containers
-
-        self.s  = Function(self.S) # Current solution
-        self.s0 = Function(self.S) # Previous solution
-
-        ### Dynamical matrices
-
-        self.nlm_dummy = np.zeros((self.nlm_len_full))
-        self.Mk_LROT     = [ [Function(self.V) for ii in self.srng] for ii in range(4) ] # rr, ri, ir, ii
+        # Solution containers
+        self.s  = Function(self.S) # current solution
+        self.s0 = Function(self.S) # previous solution
+        
+        # Dynamical matrices
+        self.nlm_dummy = np.zeros((self.nlm_len))
+        self.Mk_LROT     = [ [Function(self.V) for ii in self.srng] for ii in range(4) ] # index order: k = rr, ri, ir, ii
         self.Mk_DDRX_src = [ [Function(self.V) for ii in self.srng] for ii in range(4) ]
         self.Mk_CDRX     = [ [Function(self.V) for ii in self.srng] for ii in range(4) ]
         self.Mk_REG      = [ [Function(self.V) for ii in self.srng] for ii in range(4) ]
 
-        ### Aux
+        ### Function spaces: derived material quantities (*0)
 
-        # Idealized states
-        self.nlm_iso   = [1/np.sqrt(4*np.pi)] + [0]*(self.nlm_len-1) # Isotropic and normalized state
-        self.nlm_zero  = [0]*(self.nlm_len)
-        self.M_zero    = np.zeros((self.numdofs, self.nlm_len, self.nlm_len))
+        ele0 = ('DG',0) # DG0 is a tested safe element type for prescribing material properties in transient problems
         
-        # Solver optimization by Athene & Roman
-        self.kw_project = dict(solver_type="cg", preconditioner_type="amg") if kw_project==1 else dict()
+        # state space
+        self.R0 = FunctionSpace(self.mesh, *ele0)
+        self.numdofs0 = self.R0.dim()
+        self.dofs0 = np.arange(self.numdofs0)
+        
+        # vectors and tensors
+        self.U0 = VectorFunctionSpace(self.mesh, *ele0, dim=3) # for vectors
+        #self.U_assigner0 = FunctionAssigner(self.U0, [self.R0, self.R0, self.R0]) # for constructing vectors from their components
+        #self.G0 = TensorFunctionSpace(self.mesh, *ele0, shape=(2,2))
+        #self.T0 = TensorFunctionSpace(self.mesh, *ele0, shape=(3,3))
+        
+        ### Solver config
+        
+        self.kw_project = kw_project # e.g., Athene and Roman suggest using kw_project=dict(solver_type="cg", preconditioner_type="amg")
+        self.qdeg = 4 # None = use default
+        self.rtolint = 1e-4
+        self.linear_solver = 'gmres' # fastest tested are: gmres, bicgstab, tfqmr (note this is a non-symmetric system)
+#        self.nlin_sp = dict(newton_solver={'linear_solver':'gmres', 'preconditioner':'none'}) # old version
+        self.nlin_sp = {'nonlinear_solver': 'snes',
+                          'snes_solver': {
+                              'linear_solver': 'mumps',
+                              'line_search': 'bt', # or 'l2', 'nleqerr'
+                              'maximum_iterations': 30,
+                              'relative_tolerance': self.rtolint, # is varied in nonlinear solver below
+                              'absolute_tolerance': 1e-10,
+                              'error_on_nonconvergence': False,
+                              'report': True}}
+
+    """ 
+    CPO DYNAMICS
+    """        
 
     def initialize(self, sr=None, si=None):
-        """
-        Initialize uniform CPO field
-        """
-        if sr is None: 
-            sr, si = self.nlm_iso, self.nlm_zero
+
+        ### Initialize uniform CPO field
+        
+        if sr is None: sr, si = self.rnlm_iso, self.rnlm_zero
         s = Function(self.S)
-        if self.modelplane in ('xy','yz'):
+        if self.ISREAL:
+            assign(s, project(Constant(sr), self.V, **self.kw_project)) # real part
+        else:
             assign(s.sub(0), project(Constant(sr), self.V, **self.kw_project)) # real part
             assign(s.sub(1), project(Constant(si), self.V, **self.kw_project)) # imag part
-        elif self.modelplane=='xz':
-            assign(s, project(Constant(sr), self.V, **self.kw_project)) # real part
         self.set_state(s)
 
+
     def set_state(self, s, interp=False):
+    
         if interp:
             raise ValueError('CPO.set_state() supports only setting function space vars, not interpolating expressions or constants.')
         else:
             self.s.assign(s)
             self.s0.assign(s)
+            self.update_aux()
+
 
     def set_BCs(self, sr, si, domids, domain=None):
-        """
-        Set boundary conditions
-        """    
+    
         self.bcs = []
         if domain is None: domain = self.boundaries 
         for ii, did in enumerate(domids):
-            if self.modelplane in ('xy','yz'):
+            if self.ISREAL:
+                self.bcs += [DirichletBC(self.S, sr[ii], domain, did)] # real part
+            else:
                 self.bcs += [DirichletBC(self.S.sub(0), sr[ii], domain, did)] # real part
                 self.bcs += [DirichletBC(self.S.sub(1), si[ii], domain, did)] # imag part
-            elif self.modelplane=='xz':
-                self.bcs += [DirichletBC(self.S, sr[ii], domain, did)] # real part
+                
                 
     def set_isotropic_BCs(self, domids, domain=None):
-        """
-        Easy setting of isotropic boundary conditions
-        """
-        sr = [Constant(self.nlm_iso)]  * len(domids)
-        si = [Constant(self.nlm_zero)] * len(domids)
+
+        ### Easy setting of isotropic boundary conditions
+
+        sr = [Constant(self.rnlm_iso)]  * len(domids)
+        si = [Constant(self.rnlm_zero)] * len(domids)
         self.set_BCs(sr, si, domids, domain=domain)
 
-    def evolve(self, u, S, dt, iota=+1, Gamma0=None, Lambda0=None, disable_advection=False, **kwargs):
-        """
-        The fabric solver, called to step fabric field forward in time by amount dt
-        """    
-        self.s0.assign(self.s) # current state self.s must be set
-        s = (self.sr,None) if self.modelplane=='xz' else (self.sr,self.si) # (sr, si)
-        F = self._weakform(*s, u,S, dt, iota,Gamma0,Lambda0, disable_advection=disable_advection, **kwargs)
-        solve(lhs(F)==rhs(F), self.s, self.bcs, solver_parameters={'linear_solver':'gmres'}) # fastest tested are: gmres, bicgstab, tfqmr --- note this is a non-symmetric system!
 
-    def solvesteady(self, u, S, iota=+1, Gamma0=None, Lambda0=None, LROT_guess=False, nu_realspacemul=None, **kwargs):
+    def evolve(self, u, S, dt, iota=+1, Gamma0=None, Lambda0=None, **kwargs):
 
-        dt = None # select steady weak form
+        ### CPO solver, called to step CPO field forward in time by amount dt
 
-        # LROT solution (+CDRX+REG) *or* used as init guess for nonlinear problem
-        if Gamma0 is None or LROT_guess:
-            print('*** Solving linear LROT problem %s'%('(used as initial guess)' if (LROT_guess and (Gamma0 is not None)) else ''))
+        self.s0.assign(self.s) # current state must be set
+        s = (self.sr,None) if self.ISREAL else (self.sr,self.si) # (sr, si)
+        F = self.weakform(*s, u,S, dt, iota,Gamma0,Lambda0, **kwargs)
+        solve(lhs(F)==rhs(F), self.s, self.bcs, solver_parameters={'linear_solver':self.linear_solver})
+        if dt is not None: self.update_aux() # if dt==None evolve() was called by solvesteady() and we let it update the numpy nodal states instead
+
+
+    def solvesteady(self, u, S, iota=+1, Gamma0=None, Lambda0=None, LROT_guess=False, pcont=3, realreg_nu_mul=1, **kwargs):
+
+        ### Staedy state CPO solver (d/dt = 0)
+   
+        isLIN = Gamma0 is None
+
+        if isLIN or LROT_guess:
+        
+            print('*** Solving linear problem %s'%('(for initial guess)' if (LROT_guess and (Gamma0 is not None)) else ''))
+            
+            dt = None # select steady problem
             self.evolve(u,S, dt, iota=iota, Gamma0=None, Lambda0=Lambda0, **kwargs) # solution stored in self.s 
             
-        # LROT + DDRX solution (+CDRX+REG)
-        if Gamma0 is not None: # nonlinear problem?
-            print('*** Solving nonlinear LROT+DDRX problem')
-            if not isinstance(Gamma0, list): Gamma0 = [Gamma0,]
-            nu_realspace0 = copy.deepcopy(self.nu_realspace)
-            for ii, gam0 in enumerate(Gamma0):
-                self.nu_realspace = nu_realspacemul[ii]*nu_realspace0 # gradually refine regularization, too
-                print('...approaching solution w/ nu_realmul=%.1f (step %i of %i)'%(nu_realspacemul[ii], ii+1, len(Gamma0)))
-                s = (self.s, None) if self.modelplane=='xz' else (self.s.sub(0), self.s.sub(1)) # (sr, si)
-                F = self._weakform(*s, u,S, dt, iota,gam0,Lambda0, **kwargs)
-                solve(F==0, self.s, self.bcs, solver_parameters={'newton_solver':{'linear_solver':'gmres', 'preconditioner':'petsc_am'}})
+        if not isLIN:
 
-    def _weakform(self, sr,si, u,S, dt, iota, Gamma0, Lambda0, zeta=0, disable_advection=False, D=None, W=None):
+            print('*** Solving nonlinear problem (successively scaling the DDRX rate by pcont)')
+                        
+            ### Continuation steps (pcont=0 already solved before entering here: self.s is the linear solution)
+
+            psteps = np.linspace(0,1,int(pcont)+1)[1:] if np.isscalar(pcont) else np.array(pcont, dtype=float) # scalar: number of steps; list/array: explicit steps
+            pk = Constant(psteps[0]) # continuation parameter scaling the DDRX rate (0 = no DDRX, 1 = full DDRX)
+
+            ### Step through pcont; a failed step is retried from the midpoint between the last converged value and that step
+            
+            self.realreg_nu0 = copy.copy(self.realreg_nu)
+            self.realreg_nu *= realreg_nu_mul # deprecated, just set self.realreg_nu to the desired value
+           
+            s_prev = self.s.copy(deepcopy=True)
+            p_prev = 0.0
+            todo   = list(psteps) # remaining pk values to solve for
+            while todo:
+                p = todo[0]
+                pk.assign(p)
+                rtol = 1e-10 if len(todo)==1 else self.rtolint # tight only at the final step
+                self.nlin_sp['snes_solver']['relative_tolerance'] = rtol
+                print('::: cont. param. = %i%% w/ tol = %.1e'%(p*100,rtol))
+                s = (self.s, None) if self.ISREAL else (self.s.sub(0), self.s.sub(1)) # real and imag parts of "s" (sr, si)
+                F = self.weakform(*s, u,S, dt, iota, pk*Gamma0, Lambda0, **kwargs)
+                problem = NonlinearVariationalProblem(F, self.s, self.bcs, derivative(F, self.s))
+                solver  = NonlinearVariationalSolver(problem)
+                solver.parameters.update(self.nlin_sp)
+                nit, conv = solver.solve()
+                if conv:
+                    todo.pop(0)
+                    p_prev = p
+                    s_prev.assign(self.s)
+                else:
+                    self.s.assign(s_prev) # discard failed (possibly NaN) iterate
+                    if p-p_prev < 1e-4: raise RuntimeError('!!! continuation stalled at pk=%.3e'%(p_prev))
+                    todo.insert(0, 0.5*(p_prev+p)) # retry with half step
+
+            self.realreg_nu = self.realreg_nu0 # revert adjustment
+           
+        self.update_aux() 
         
+
+    def weakform(self, sr,si, u,S, dt, iota,Gamma0,Lambda0, ADVEC=True, D=None,W=None):
+        
+        ### Get UFL weak form
+               
         ENABLE_LROT = iota is not None
         ENABLE_DDRX = (Gamma0 is not None) and (S is not None)
         ENABLE_CDRX = Lambda0 is not None
         ENABLE_REG  = True
+        STEADY      = (dt is None)
+        
+        ### Determine nodal strain-rate, spin and stress tensors
         
         if D is not None:
+            # Nodal values are directly passed
             D3 = D.vector().get_local().reshape((-1, 3, 3))
             W3 = W.vector().get_local().reshape((-1, 3, 3))
             S3 = S.vector().get_local().reshape((-1, 3, 3))
-                        
         else:
-            # Flattened strain-rate and spin tensors for accessing them per node
+            # Flattened tensors for per-node access
             Df = project( sym(grad(u)), self.G, **self.kw_project).vector()[:] # strain rate 
             Wf = project(skew(grad(u)), self.G, **self.kw_project).vector()[:] # spin
-            Sf = project(S, self.G).vector()[:] # deviatoric stress
+            Sf = project(S, self.G, **self.kw_project).vector()[:] # stress
+            D3, W3, S3 = self.mat3d(Df), self.mat3d(Wf), self.mat3d(Sf) # in 3D for CPO problem (order [node,3,3])
             
-            # Same but in 3D for fabric problem
-            D3 = self.mat3d(Df) # [node,3,3]
-            W3 = self.mat3d(Wf)
-            S3 = self.mat3d(Sf)
+        ### Construct dynamical operators (matrices) for each CPO process
         
-        # Dynamical matrices M_* at each node as np arrays (indexing is M[node,kk,row,column])
-        M_LROT     = np.array([self._M_reduced(self.sf.M_LROT,     self.nlm_dummy, D3[nn], W3[nn], iota, zeta) for nn in self.dofs] ) if ENABLE_LROT else self.M_zero
-        M_DDRX_src = np.array([self._M_reduced(self.sf.M_DDRX_src, self.nlm_dummy, S3[nn])                     for nn in self.dofs] ) if ENABLE_DDRX else self.M_zero
-        M_REG      = np.array([self._M_reduced(self.sf.M_REG,      self.nlm_dummy, D3[nn])                     for nn in self.dofs] ) if ENABLE_REG  else self.M_zero
+        # Get the four (kk=1,2,3,4) real-value-decomposed, reduced-form CPO operators (M) at each node (index nn) as np arrays
+        # Index order: Mk_*[kk,nn,i,j], where i,j dimensions are rnlm_len long
+        lens = (self.nlm_len, self.rnlm_len)
+        Mk_LROT     = reducedrep.Mk_LROT_arr(D3,W3,iota, *lens)
+        Mk_DDRX_src = reducedrep.Mk_DDRX_src_arr(S3, *lens)
+        Mk_CDRX     = reducedrep.Mk_CDRX_arr(self.numdofs, *lens)
+        Mk_REG      = self.orireg_nu_mul*reducedrep.Mk_REG_arr(D3, *lens) if self.orireg_alt is None else reducedrep.Mk_REG0_arr(D3, *self.orireg_alt, *lens)
         
-        # Populate entries of dynamical matrices 
-        if self.modelplane=='xz': krng = range(1) # rr
-        else:                     krng = range(4) # rr, ri, ir, ii
-        for ii in self.srng:
-            for kk in krng: 
-                if ENABLE_LROT: self.Mk_LROT[kk][ii].vector()[:]     = M_LROT[:,kk,ii,:].flatten()
-                if ENABLE_DDRX: self.Mk_DDRX_src[kk][ii].vector()[:] = M_DDRX_src[:,kk,ii,:].flatten()
-                if ENABLE_REG:  self.Mk_REG[kk][ii].vector()[:]      = M_REG[:,kk,ii,:].flatten()
+        # Populate entries of UFL matrices 
+        krng = range(1) if self.ISREAL else range(4) # ordering: rr, ri, ir, ii 
+        for kk in krng: 
+            for ii in self.srng:
+                if ENABLE_LROT: self.Mk_LROT[kk][ii].vector()[:]     = Mk_LROT[kk,:,ii,:].flatten()
+                if ENABLE_DDRX: self.Mk_DDRX_src[kk][ii].vector()[:] = Mk_DDRX_src[kk,:,ii,:].flatten()
+                if ENABLE_REG:  self.Mk_REG[kk][ii].vector()[:]      = Mk_REG[kk,:,ii,:].flatten()
 
         ### Construct weak form
         
-        if self.modelplane in ('xy','yz'):
-            
-            # Real space stabilization (Laplacian diffusion)
-            F  = Constant(self.nu_realspace) * inner(grad(sr), grad(self.wr))*dx # real part
-            F += Constant(self.nu_realspace) * inner(grad(si), grad(self.wi))*dx # imag part
+        dx_ = dx(metadata={'quadrature_degree': self.qdeg}) if self.qdeg is not None else dx
+        
+        if self.ISREAL: # xz model plane
+        
+            ### CPO rate of change: d/dt s_i = rate_i (excluding advection)
 
-            # Time derivative
-            if dt is not None:
-                F += Constant(1/dt) * dot( (sr-self.s0.sub(0)), self.wr)*dx # real part
-                F += Constant(1/dt) * dot( (si-self.s0.sub(1)), self.wi)*dx # imag part
-
-            # Real space advection
-            if not disable_advection:
-                F += dot(dot(u, nabla_grad(sr)), self.wr)*dx # real part
-                F += dot(dot(u, nabla_grad(si)), self.wi)*dx # imag part
+            # NOTICE: for xz plane only k=0 parts contribute since the problem is always real-valued
      
-            # Lattice rotation
-            if ENABLE_LROT:
-                Mrr_LROT, Mri_LROT, Mir_LROT, Mii_LROT = self.Mk_LROT # unpack for readability 
-                F += -sum([ (dot(Mrr_LROT[ii], sr) + dot(Mri_LROT[ii], si))*self.wr_sub[ii]*dx for ii in self.srng]) # real part
-                F += -sum([ (dot(Mir_LROT[ii], sr) + dot(Mii_LROT[ii], si))*self.wi_sub[ii]*dx for ii in self.srng]) # imag part
-            
-            # DDRX 
+            s, w = split(sr), self.wr_sub 
+            rate = [0]*self.nlm_len
+            if ENABLE_LROT: rate = [rate[ii] + dot(self.Mk_LROT[0][ii], sr) for ii in self.srng]
+            if ENABLE_CDRX: rate = [rate[ii] + Lambda0*dot(self.Mk_CDRX[0][ii], sr) for ii in self.srng]
+            if ENABLE_REG:  rate = [rate[ii] + dot(self.Mk_REG[0][ii], sr) for ii in self.srng]
             if ENABLE_DDRX:
-                raise ValueError('CPO(): DDRX evolution is not yet supported for modelplane=xy or yz')
-            
-            # Orientation space stabilization (hyper diffusion)
-            if ENABLE_REG:
-                Mrr_REG,  Mri_REG,  Mir_REG,  Mii_REG  = self.Mk_REG  # unpack for readability 
-                F += -Constant(self.nu_multiplier) * sum([ (dot(Mrr_REG[ii], sr) + dot(Mri_REG[ii], si))*self.wr_sub[ii]*dx for ii in self.srng]) # real part
-                F += -Constant(self.nu_multiplier) * sum([ (dot(Mir_REG[ii], sr) + dot(Mii_REG[ii], si))*self.wi_sub[ii]*dx for ii in self.srng]) # imag part
-
-        elif self.modelplane=='xz':
-                
-            # dummy zero term to make rhs(F) work when solving steady state problem 
-            # this can probably be removed once the SSA source/sink terms are added
-            s_null = Function(self.S)
-            s_null.vector()[:] = 0.0
-            F = dot(s_null, self.wr)*dx
-
-            # Time derivative
-            if dt is not None:
-                F += Constant(1/dt) * dot( (sr-self.s0), self.wr)*dx # real part
-
-            # Real space advection
-            if not disable_advection:
-                F += dot(dot(u, nabla_grad(sr)), self.wr)*dx # real part
-                
-            # Real space stabilization (Laplacian diffusion)
-            if self.nu_realspace < 1e-2: # use magnitude to switch between types of regularization (1e-2 would always be unfeasible in old version, so use that value as discriminant)
-                # Old regularization where regularization magnitude is uniform in space 
-                F += Constant(self.nu_realspace) * inner(grad(sr), grad(self.wr))*dx # real part
+                snl  = sr if dt is None else self.s0 # state entering <D>: unknown (nonlinear) or previous (linearized)
+                Davg = Constant(1/self.rnlm_iso[0]) * dot(self.Mk_DDRX_src[0][0], snl) # <D> (Rathmann et al., 2025)
+                rate = [rate[ii] + Gamma0*(dot(self.Mk_DDRX_src[0][ii], sr) - Davg*s[ii]) for ii in self.srng]
+     
+            ### Strong-form residual: R_i = ds_i/dt + u.grad(s_i) - rate_i
+     
+            R = [-rate[ii] for ii in self.srng]
+            if not STEADY: R = [R[ii] + (s[ii]-self.s0[ii])/Constant(dt) for ii in self.srng]
+            if ADVEC:      R = [R[ii] + dot(u, grad(s[ii])) for ii in self.srng]
+     
+            ### Weak form
+     
+            F = sum([R[ii]*w[ii] for ii in self.srng])*dx_
+     
+            ### Stabilization (poor-man's isotropic diffusion in real space)
+     
+            if self.realreg_type == 'uniform':
+                nu_reg = Constant(self.realreg_nu) # regularization magnitude is spatially uniform
+            elif self.realreg_type == 'local':
+                print('local')
+                h      = CellDiameter(self.mesh)
+                unorm  = sqrt(dot(u, u) + DOLFIN_EPS)
+                sigma  = 0 # fabric relaxation rate scale (not used)
+                nu_reg = Constant(self.realreg_nu) * unorm**2/sqrt( (2*unorm/h)**2 + sigma**2 ) # realreg_nu = c (dimensionless)
+                nu_reg += Constant(self.realreg_nu_min) # constant background in case velocities vanish
             else:
-                # New regularization where regularization magnitude is sensitive to local cell size and the local speed
-                h = CellDiameter(self.mesh)
-                unorm = sqrt(dot(u, u) + DOLFIN_EPS)
-                nu_reg = Constant(self.nu_realspace) * h * unorm 
-                U0 =  1 * 3.17098e-8 # m/yr -> m/s reference velocity
-                nu_reg *= (unorm/Constant(U0))**(self.REALSPACE_REG_EXPO) # tuned scaling
-                F += nu_reg * inner(grad(sr), grad(self.wr))*dx # real part
-    
-            # Lattice rotation
-            if ENABLE_LROT:
-                Mrr_LROT, *_ = self.Mk_LROT # unpack for readability 
-                F += -sum([ dot(Mrr_LROT[ii], sr)*self.wr_sub[ii]*dx for ii in self.srng]) # real part
-            
-            # DDRX 
-            if ENABLE_DDRX:
-                Mrr_DDRX_src, *_ = self.Mk_DDRX_src # unpack for readability 
-                F_src = -sum([Gamma0*dot(Mrr_DDRX_src[ii], sr)*self.wr_sub[ii]*dx for ii in self.srng]) 
+                raise ValueError('CPO.weakform(): "realreg_type" invalid')
                 
-                sr_sub = split(sr) if dt is None else self.sr_sub
-                if dt is None: 
-                    # Steady state solver? Use nonlinear iteration for DDRX-activated problem
-                    D = dot(Mrr_DDRX_src[0], sr)/sr_sub[0] # <D> (Rathmann et al., 2025)
-                else: 
-                    # Time-dependent problem? Linearized problem by linearizing <D>
-                    D = dot(Mrr_DDRX_src[0], self.s0)/self.s0[0] # <D> estimated using previous solution (Rathmann and Lilien, 2021)
-                F_snk = -sum([Gamma0*D*sr_sub[ii]*self.wr_sub[ii]*dx for ii in self.srng])
+            F += nu_reg * inner(grad(sr), grad(self.wr))*dx_
+     
+            ### Zero term so that rhs(F) is never empty (steady linear problem)
+     
+            F += Constant(0.0)*w[0]*dx_ 
                 
-                F += F_src - F_snk
+        else:
+            raise ValueError('CPO.weakform(): modelplane != xz currently unsupported due to code restructuring')
+                        
+#            ### OLD VERSION - TO BE UPDATED 
             
-            # Orientation space stabilization (hyper diffusion)
-            if ENABLE_REG:
-                Mrr_REG,  *_ = self.Mk_REG  # unpack for readability 
-                F += -Constant(self.nu_multiplier) * sum([ dot(Mrr_REG[ii], sr)*self.wr_sub[ii]*dx for ii in self.srng]) # real part
+#            # Real space stabilization (Laplacian diffusion)
+#            F  = Constant(self.realreg_nu) * inner(grad(sr), grad(self.wr))*dx # real part
+#            F += Constant(self.realreg_nu) * inner(grad(si), grad(self.wi))*dx # imag part
+
+#            # Time derivative
+#            if dt is not None:
+#                F += Constant(1/dt) * dot( (sr-self.s0.sub(0)), self.wr)*dx # real part
+#                F += Constant(1/dt) * dot( (si-self.s0.sub(1)), self.wi)*dx # imag part
+
+#            # Real space advection
+#            if ADVEC:
+#                F += dot(dot(u, nabla_grad(sr)), self.wr)*dx # real part
+#                F += dot(dot(u, nabla_grad(si)), self.wi)*dx # imag part
+#     
+#            # Lattice rotation
+#            if ENABLE_LROT:
+#                Mrr_LROT, Mri_LROT, Mir_LROT, Mii_LROT = self.Mk_LROT # unpack for readability 
+#                F += -sum([ (dot(Mrr_LROT[ii], sr) + dot(Mri_LROT[ii], si))*self.wr_sub[ii]*dx for ii in self.srng]) # real part
+#                F += -sum([ (dot(Mir_LROT[ii], sr) + dot(Mii_LROT[ii], si))*self.wi_sub[ii]*dx for ii in self.srng]) # imag part
+#            
+#            # DDRX 
+#            if ENABLE_DDRX:
+#                raise ValueError('CPO(): DDRX evolution is not yet supported for modelplane=xy or yz')
+#            
+#            # Orientation space stabilization (hyper diffusion)
+#            if ENABLE_REG:
+#                Mrr_REG,  Mri_REG,  Mir_REG,  Mii_REG  = self.Mk_REG  # unpack for readability 
+#                F += -Constant(self.orireg_nu_mul) * sum([ (dot(Mrr_REG[ii], sr) + dot(Mri_REG[ii], si))*self.wr_sub[ii]*dx for ii in self.srng]) # real part
+#                F += -Constant(self.orireg_nu_mul) * sum([ (dot(Mir_REG[ii], sr) + dot(Mii_REG[ii], si))*self.wi_sub[ii]*dx for ii in self.srng]) # imag part
 
         return F
         
-    def _M_reduced(self, Mfun, *args, **kwargs):
-        return self.sf.reduce_M(Mfun(*args, **kwargs), self.nlm_len) # full form -> reduced form of M_*
+        
+    def Arrhenius(self, u, T, A, Q):
+        R = Constant(8.314) # gas constant (J/mol*K)
+        D = sym(grad(u))
+        epsE = sqrt(inner(D,D)/2)
+        return project(epsE*Constant(A)*exp(-Constant(Q)/(R*T)), self.R)
+        
+        
+    """
+    HELPERS
+    """
 
+    def update_aux(self):
+
+        ### Update nodal (numpy) state vectors and CPO eigenframe, needed by derived quantities that call specfab per node (Ei, pfJ, etc.)
+
+        R, U, ASSIGN = self.R, self.U, self.U_assigner
+        
+        # State
+        if self.ISREAL: sr_R, si_R = self.V2R(self.s,R), [project(Constant(0),R)]*self.rnlm_len # (sr_R, 0)
+        else:           sr_R, si_R = self.V2R(self.s.sub(0),R), self.V2R(self.s.sub(1),R) # (sr_R, si_R)
+        
+        self.rnlm_np = np.array([ sr_R[ii].vector()[:] + 1j*si_R[ii].vector()[:] for ii in self.srng ]).T
+        self.nlm_np = reducedrep.rnlm_to_nlm_arr(self.rnlm_np, self.nlm_len)
+        self.mi_np, self.lami_np = state.nlm_to_eig_arr(self.nlm_np, self.modelplane) # [node,i,xyz], [node,i]
+       
+        self.lami = [Function(R) for _ in range(3)]
+        for ii in range(3): self.lami[ii].vector()[:] = self.lami_np[:,ii] 
+        
+        self.mi = [Function(U) for _ in range(3)]
+        mij = [Function(R) for _ in range(3)] # (mi)_j components of a given vector mi
+        for ii in range(3): # loop over vectors (m1,m2,m3)
+            for jj in range(3): # loop over vector components
+                mij[jj].vector()[:] = self.mi_np[:,ii,jj] # [node,i,xyz]
+            ASSIGN.assign(self.mi[ii], mij) # set vector components of mi
+
+              
+    def V2R(self, sV, R):
+        sV_sub = sV.split()
+        sR_sub = [project(sV_sub[ii], R, **self.kw_project) for ii in self.srng] 
+        return sR_sub
+        
     def mat3d(self, D2, dn=4):
-        D2 = np.array([ D2[nn*dn:(nn+1)*dn] for nn in self.dofs ]) # to [node, D2 flat index 0 to 3]
-        return sfcom.mat3d_arr(D2, self.modelplane, reshape=True) # [node,3,3]
+        D2 = np.array([ D2[nn*dn:(nn+1)*dn] for nn in self.dofs ]) # -> [node, D2 flat index 0 to 3]
+        return utils.mat3d_arr(D2, self.modelplane, reshape=True) # -> [node,3,3]
         
-    def eigenframe(self, *p, reduce2D=False, modelplane=None, **kwargs):
-        """
-        Extract a2 eigenvectors (mi) and eigenvalues (lami) at specified list of points p=([x1,x2,...], [y1,y2,...])
-        Note that you can back-construct a2 = lam1*np.outer(m1,m1) + lam2*np.outer(m2,m2) + lam3*np.outer(m3,m3) 
-        """
-        xf, yf = np.array(p[0], ndmin=1), np.array(p[1], ndmin=1) # (point num, x/y value)
-        nlm = np.array([self.get_nlm(xf[pp],yf[pp], **kwargs) for pp in range(len(xf))]) # (point num, nlm coefs)
-        if modelplane is None: modelplane = self.modelplane
-        mi, lami = sfcom.eigenframe(nlm, symframe=self.symframe, modelplane=modelplane)
-        
-        if reduce2D:
-            if nlm.shape[0] > 1:
-                if self.modelplane == 'xz':        mi, lami = mi[:,:,[0,2]], lami[:,[0,2]]
-                if self.modelplane == 'xy':        mi, lami = mi[:,:,[0,1]], lami[:,[0,1]]
-                if self.modelplane == 'yz':        mi, lami = mi[:,:,[1,2]], lami[:,[1,2]]
-#                if self.modelplane in ('xy','yz'): mi, lami = mi[:,:,[0,1]], lami[:,[0,1]]
-            else:
-                if self.modelplane == 'xz': mi, lami = mi[:,[0,2]], lami[[0,2]]
-                if self.modelplane == 'xy': mi, lami = mi[:,[0,1]], lami[[0,1]]
-                if self.modelplane == 'yz': mi, lami = mi[:,[1,2]], lami[[1,2]]
-#                if self.modelplane in ('xy','yz'): mi, lami = mi[:,[0,1]], lami[[0,1]]
-                
-        return (mi, lami)
+    def to_numpy(self, field, dim=1):
+        field_np = field.compute_vertex_values(self.mesh)
+        if dim > 1:
+            n_verts = self.numdofs # self.mesh.num_vertices()
+            field_np = field_np.reshape((dim, n_verts)).T
+        return field_np
+
+    def to_elebased(self, field, fs=None):
+        return project(field, self.R0 if fs is None else fs, **self.kw_project)
 
     def get_nlm(self, *p, xz2xy=False):    
-        """
-        Extract CPO state gridpoint-wise (full form of nlm)
-        """
-        if   self.modelplane in ('xy','yz'): nlm_ = self.s.sub(0)(*p) + 1j * self.s.sub(1)(*p)
-        elif self.modelplane=='xz':          nlm_ = self.s(*p) + 0j
-        nlm = self.sf.rnlm_to_nlm(nlm_, self.nlm_len_full) if self.USE_REDUCED else nlm_
-        return self.sf.rotate_nlm_xz2xy(nlm) if xz2xy else nlm 
-                
-    def apply_bounds(self):
-        """ 
-        Renormalize power spectrum if it exceeds that of the delta function (numerical overshoot)
-        """
-        
-        s  = self.s.vector()[:]    # unbounded solution
-        sb = np.zeros(np.shape(s)) # bounded solution
-        
-        for nn in self.dofs: 
+        # Extract CPO at point p (i.e., full-form nlm)
+        if self.ISREAL: rnlm = self.s(*p) + 0j
+        else:           rnlm = self.s.sub(0)(*p) + 1j * self.s.sub(1)(*p)
+        nlm = reducedrep.rnlm_to_nlm(rnlm, self.nlm_len) 
+        return state.rotate_nlm_xz2xy(nlm) if xz2xy else nlm         
 
-            if   self.modelplane in ('xy','yz'): nlm = s[self.dofs_re[:,nn]] + 1j*s[self.dofs_im[:,nn]]
-            elif self.modelplane=='xz':          nlm = s[self.dofs_re[:,nn]] + 0j
-                
-            if self.USE_REDUCED:
-                nlm_full = self.sf.rnlm_to_nlm(nlm, self.nlm_len_full)
-                nlm_full_bnd = self.sf.apply_bounds(nlm_full)
-                nlm_bnd = self.sf.nlm_to_rnlm(nlm_full_bnd, self.nlm_len)
+
+    """
+    DERIVED QUANTITIES
+    """
+    
+
+    def eigenframe(self, to_numpy=False, elebased=False):    
+
+        if elebased:
+            mi   = np.array([self.to_elebased(self.mi[ii], fs=self.U0) for ii in range(3)])
+            lami = np.array([self.to_elebased(self.lami[ii])           for ii in range(3)])
+            return (mi, lami)
+        else:
+            if to_numpy:
+                mi   = np.array([self.to_numpy(self.mi[ii], dim=3) for ii in range(3)]) # [i,node,xyz]
+                lami = np.array([self.to_numpy(self.lami[ii])      for ii in range(3)]) # [i,node]
             else:
-                nlm_bnd = self.sf.apply_bounds(nlm)
-                
-            if self.modelplane in ('xy','yz'): 
-                sb[self.dofs_re[:,nn]] = np.real(nlm_bnd)
-                sb[self.dofs_im[:,nn]] = np.imag(nlm_bnd)  
-            elif self.modelplane=='xz': 
-                sb[self.dofs_re[:,nn]] = np.real(nlm_bnd)
-            
-        self.s.vector()[:] = sb.copy()
-                          
+                mi, lami = self.mi, self.lami
+            return (mi, lami)
+
+
+    def eigenframe_pointwise(self, *p, **kwargs):
+
+        xf, yf = np.array(p[0], ndmin=1), np.array(p[1], ndmin=1) # (point num, x/y value)
+        nlm = np.array([self.get_nlm(xf[pp],yf[pp], **kwargs) for pp in range(len(xf))]) # (point num, nlm coefs)
+        mi, lami = state.nlm_to_eig_arr(nlm, self.modelplane)
+        return (mi, lami) if nlm.shape[0] > 1 else (mi[0], lami[0])
+        
+    
+    def pfJ(self, to_numpy=False, *args, **kwargs):
+
+        ### Pole figure J index
+
+        J = Function(self.R)
+        J.vector()[:] = state.pfJ_arr(self.nlm_np, *args, **kwargs)[:]
+        return self.to_numpy(J) if to_numpy else J
+                         

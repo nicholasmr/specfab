@@ -1,5 +1,8 @@
-#!/usr/bin/python3
-# Nicholas Rathmann and Daniel Shapero, 2024-
+# N. M. Rathmann and D. Shapero, 2024-
+
+"""
+*** NOT IN WORKING STATE -- NEEDS TO BE UPDATED TO NEW SPECFAB API ***
+"""
 
 """
 Firedrake all-in-one interface for ice fabric dynamics, viscous anisotropy, etc.
@@ -19,7 +22,7 @@ s               : fabric state vector [n_0^0, n_2^0, n_2^1, n_2^2, ...], where n
 a2              : 2nd order orientation (structure) tensor 
 lami            : eigenvalues of a2
 mi              : fabric principal directions {m1,m2,m3} (eigenvectors of a2)
-Eij             : directional enhancement factors w.r.t. some frame {e1,e2,e3}, e.g. {m1,m2,m3}
+Ei              : directional enhancement factors w.r.t. some frame {e1,e2,e3}, e.g. {m1,m2,m3}
 nu_realspace    : real-space stabilization (multiplicative constant of real-space Laplacian)
 nu_multiplier   : multiplier of orientation-space regularization magnitude
 iota            : plastic spin free parameter; iota=1 => deck-of-cards behavior
@@ -33,24 +36,24 @@ TODO
 - ...
 """
 
+#import code # code.interact(local=locals())
+
 import numpy as np
 import matplotlib.tri as tri
-import code # code.interact(local=locals())
-
-from ..specfabpy import specfabpy as sf__
-from .. import constants as sfconst
-from .. import common as sfcom
 
 from firedrake import *
 from firedrake.adjoint import *
 
+from .. import utils, state, reducedrep, elastic, viscoplastic, dynamics
+from .. import parameters as sfparams
+
 class IceFabric:
     def __init__(
         self, mesh, boundaries, L, *args, 
-        nu_multiplier=1, nu_realspace=1e-3, modelplane='xz', symframe=-1, 
-        Eij_grain=(1,1), alpha=0, n_grain=1, CAFFE_params=(0.1, 10, 1), n_EIE=3, 
+        nu_multiplier=1, nu_realspace=1e-3, modelplane='xz', 
+        Ei_grain=(1,1), alpha=0, n_grain=1, CAFFE_params=(0.1, 10, 1), n_EIE=3, 
         ds=None, nvec=None, setextra=True, 
-        Cij=sfconst.ice['elastic']['Bennett1968'], rho=sfconst.ice['density'], **kwargs
+        Cij=sfparams.ice['elastic']['Bennett1968'], rho=sfparams.ice['density'], **kwargs
     ):
         ### Check args
         
@@ -69,21 +72,19 @@ class IceFabric:
         self.mesh, self.boundaries = mesh, boundaries
         self.ds = ds   if ds   is not None else Measure('ds', domain=self.mesh, subdomain_data=self.boundaries)
         self.n  = nvec if nvec is not None else FacetNormal(self.mesh)
-        self.setextra = setextra # set Eij, E_CAFFE, pfJ, etc. on every state update?
+        self.setextra = setextra # set Ei, E_CAFFE, pfJ, etc. on every state update?
 
         # specfab
         self.L = int(L) # spectral truncation
-        self.sf = sf__
-        self.lm, self.nlm_len = self.sf.init(self.L)
-        self.rnlm_len = self.sf.get_rnlm_len()
-        self.symframe   = symframe
+        self.lm, self.nlm_len = state.get_lm(self.L)
+        self.rnlm_len = reducedrep.rnlm_lenvec[self.L]
         self.modelplane = modelplane
         self.nu_realspace  = nu_realspace
         self.nu_multiplier = nu_multiplier
-        self.grain_params = (Eij_grain, alpha, n_grain)
+        self.grain_params = (Ei_grain, alpha, n_grain)
         self.CAFFE_params = CAFFE_params # (Emin, Emax)
         self.n_EIE        = n_EIE
-        self.Lame_grain   = self.sf.Cij_to_Lame_tranisotropic(Cij) 
+        self.Lame_grain   = elastic.Cij_to_Lame_tiso(Cij) 
         self.rho          = rho
 
         ### Fabric state and dynamics
@@ -180,7 +181,7 @@ class IceFabric:
 
         self._setaux(u=u)
 
-    def weakform(self, s, u,S, dt, iota=None, Gamma0=None, Lambda0=None, zeta=0):
+    def weakform(self, s, u,S, dt, iota=None, Gamma0=None, Lambda0=None):
 
         # Crystal processes to include
         ENABLE_LROT = iota is not None
@@ -199,9 +200,9 @@ class IceFabric:
         S3 = self.mat3d(Sf)
 
         # Dynamical matrices M_* at each node as np arrays (indexing is M[node,row,column])
-        M_LROT     = np.array([self._M_reduced(self.sf.M_LROT,     self.nlm_dummy, D3[nn], W3[nn], iota, zeta) for nn in self.dofs] ) if ENABLE_LROT else self.M_zero
-        M_DDRX_src = np.array([self._M_reduced(self.sf.M_DDRX_src, self.nlm_dummy, S3[nn])                     for nn in self.dofs] ) if ENABLE_DDRX else self.M_zero
-        M_REG      = np.array([self._M_reduced(self.sf.M_REG,      self.nlm_dummy, D3[nn])                     for nn in self.dofs] ) if ENABLE_REG  else self.M_zero
+        M_LROT     = np.array([self._M_reduced(dynamics.M_LROT,     self.nlm_dummy, D3[nn], W3[nn], iota) for nn in self.dofs] ) if ENABLE_LROT else self.M_zero
+        M_DDRX_src = np.array([self._M_reduced(dynamics.M_DDRX_src, self.nlm_dummy, S3[nn])               for nn in self.dofs] ) if ENABLE_DDRX else self.M_zero
+        M_REG      = np.array([self._M_reduced(dynamics.M_REG,      self.nlm_dummy, D3[nn])               for nn in self.dofs] ) if ENABLE_REG  else self.M_zero
 
         # Populate entries of dynamical matrices *row-wise* (row index is ii)
         for ii in self.srrng:
@@ -251,10 +252,10 @@ class IceFabric:
         return F
         
     def _M_reduced(self, Mfun, *args, **kwargs):
-        return self.sf.reduce_M(Mfun(*args, **kwargs), self.rnlm_len)[0] # full form -> reduced form of M_*
+        return reducedrep.reduce_M(Mfun(*args, **kwargs), self.rnlm_len)[0] # full form -> reduced form of M_*
 
     def mat3d(self, D2):
-        return sfcom.mat3d_arr(D2, self.modelplane, reshape=True) # can take array of D2
+        return utils.mat3d_arr(D2, self.modelplane, reshape=True) # can take array of D2
         
     def eigenframe(self, *p, **kwargs):
         """
@@ -265,12 +266,12 @@ class IceFabric:
         """
         xf, yf = np.array(p[0], ndmin=1), np.array(p[1], ndmin=1) # (point num, x/y value)
         nlm = np.array([self.get_nlm(xf[pp],yf[pp], **kwargs) for pp in range(len(xf))]) # (point num, nlm coefs)
-        mi, lami = sfcom.eigenframe(nlm, symframe=self.symframe, modelplane=self.modelplane)
-        return (mi, lami)
+        mi, lami = state.nlm_to_eig_arr(nlm, self.modelplane)
+        return (mi, lami) if lami.shape[0]>1 else (mi[0],lami[0])
         
     def get_nlm(self, *p, xz2xy=False):
-        nlm = self.sf.rnlm_to_nlm(self.s(p)+0j, self.nlm_len)
-        return self.sf.rotate_nlm_xz2xy(nlm) if xz2xy else nlm 
+        nlm = reducedrep.rnlm_to_nlm(self.s(p)+0j, self.nlm_len)
+        return state.rotate_nlm_xz2xy(nlm) if xz2xy else nlm 
        
     def _setaux(self, u=None):
         """
@@ -278,16 +279,16 @@ class IceFabric:
         """
         sp = project(self.s, self.Sd)
         self.rnlm = np.array([sp.sub(ii).dat.data_ro + 0j for ii in self.srrng]) # reduced form (rnlm) per node
-        self.nlm  = np.array([self.sf.rnlm_to_nlm(self.rnlm[:,nn], self.nlm_len) for nn in self.dofs0]) # full form (nlm) per node (nlm[node,coef])
+        self.nlm  = np.array([reducedrep.rnlm_to_nlm(self.rnlm[:,nn], self.nlm_len) for nn in self.dofs0]) # full form (nlm) per node (nlm[node,coef])
         
         if self.setextra:
-            self.mi, self.Eij, self.lami = self.get_Eij()
-            self.xi, self.Exij, _        = self.get_Eij(ei=np.eye(3))
+            self.mi, self.Ei, self.lami = self.get_Ei()
+            self.xi, self.Exi, _        = self.get_Ei(ei=np.eye(3))
             # unpack above eigenframe fields for convenience
             self.m1, self.m2, self.m3 = self.mi # rheological symmetry directions
-            self.E11, self.E22, self.E33, self.E23, self.E31, self.E12 = self.Eij  # eigenenhancements
-            self.Exx, self.Eyy, self.Ezz, self.Eyz, self.Exz, self.Exy = self.Exij # Cartesian enhancements
-            self.lam1, self.lam2, self.lam3 = self.lami # fabric eigenvalues \lambda_i (not a2 eigenvalues unless symframe=-1)
+            self.E11, self.E22, self.E33, self.E23, self.E31, self.E12 = self.Ei  # eigenenhancements
+            self.Exx, self.Eyy, self.Ezz, self.Eyz, self.Exz, self.Exy = self.Exi # Cartesian enhancements
+            self.lam1, self.lam2, self.lam3 = self.lami # fabric eigenvalues \lambda_i
             # additional fields...
             self.pfJ = self.get_pfJ()
             if u is not None: 
@@ -302,7 +303,7 @@ class IceFabric:
         Pole figure J (pfJ) index
         """
         pfJ = Function(self.Rd)
-        pfJ.dat.data[:] = sfcom.pfJ(self.nlm, *args, **kwargs)[:]
+        pfJ.dat.data[:] = state.pfJ_arr(self.nlm, *args, **kwargs)[:]
         return pfJ
  
     def get_E_CAFFE(self, u):
@@ -311,7 +312,7 @@ class IceFabric:
         """
         Df = project(sym(grad(u)), self.Gd).dat.data_ro
         E_CAFFE = Function(self.Rd)
-        E_CAFFE.dat.data[:] = self.sf.E_CAFFE_arr(self.nlm, self.mat3d(Df), *self.CAFFE_params)
+        E_CAFFE.dat.data[:] = viscoplastic.E_CAFFE_arr(self.nlm, self.mat3d(Df), *self.CAFFE_params)
         return E_CAFFE
         
     def get_E_EIE(self, u):
@@ -321,31 +322,31 @@ class IceFabric:
         """
 #        Df = project(sym(grad(u)), self.Gd).dat.data_ro
         E_EIE = Function(self.Rd)
-#        E_EIE.dat.data[:] = self.sf.E_EIE_arr(...)
+#        E_EIE.dat.data[:] = viscoplastic.E_EIE_arr(...)
         return E_EIE
         
-    def get_Eij(self, ei=(), xyz_sort=False):   
+    def get_Ei(self, ei=(), xyz_sort=False):   
         """
         Bulk enhancement factors wrt ei=(e1,e2,e3) axes for *transversely isotropic* grains.
         If ei=() then CPO eigenframe is used.
         """
 
-        ### Calculate Eij etc. using specfabpy per node
+        ### Calculate Ei etc. using specfabpy per node
         
-        mi, lami = sfcom.eigenframe(self.nlm, symframe=self.symframe, modelplane=self.modelplane) # [node,i,xyz], [node,i]
+        mi, lami = state.nlm_to_eig_arr(self.nlm, self.modelplane) # [node,i,xyz], [node,i]
         if   len(ei) == 0:           ei = (mi[:,0], mi[:,1], mi[:,2])
-        elif len(ei[0].shape) == 1:  ei = sfcom.ei_tile(ei, self.numdofs0) # ei[i][node,xyz] = (e1[node,xyz], e2, e3)
-        Eij = self.sf.Eij_tranisotropic_arr(self.nlm, *ei, *self.grain_params) # [node, Voigt index 1--6]
+        elif len(ei[0].shape) == 1:  ei = utils.ei_tile(ei, self.numdofs0) # ei[i][node,xyz] = (e1[node,xyz], e2, e3)
+        Ei = viscoplastic.Ei_tiso_arr(self.nlm, *ei, *self.grain_params) # [node, Voigt index 1--6]
 
         # The enhancement factor model depends on effective (homogenized) grain parameters, calibrated against deformation tests.
-        # For CPOs far from the calibration states, negative values *may* occur where Eij should tend to zero if truncation L is not large enough.
-        Eij[Eij<0] = 1e-2 # Set negative E_ij to a very small value (flow inhibiting)
+        # For CPOs far from the calibration states, negative values *may* occur where Ei should tend to zero if truncation L is not large enough.
+        Ei[Ei<0] = 1e-2 # Set negative E_ij to a very small value (flow inhibiting)
         
         ### Populate functions
         
         ei_fs   = [Function(self.Vd) for _ in range(3)] # a2 eigenvectors if ei=()
         lami_fs = [Function(self.Rd) for _ in range(3)] # a2 eigenvalues (lami)
-        Eij_fs  = [Function(self.Rd) for _ in range(6)] # Eij enhancement tensor
+        Ei_fs  = [Function(self.Rd) for _ in range(6)] # Ei enhancement tensor
         
         for ii in range(3): # mi=m1,m2,m3
             lami_fs[ii].dat.data[:] = lami[:,ii]
@@ -353,9 +354,9 @@ class IceFabric:
                 ei_fs[ii].sub(jj).dat.data[:] = ei[ii][:,jj]
                 
         for kk in range(6): 
-            Eij_fs[kk].dat.data[:] = Eij[:,kk]
+            Ei_fs[kk].dat.data[:] = Ei[:,kk]
             
-        return (ei_fs, Eij_fs, lami_fs)
+        return (ei_fs, Ei_fs, lami_fs)
         
     def get_lamxi(self, s=None):
         """
@@ -363,7 +364,7 @@ class IceFabric:
         """
         
         if s is not None: self.set_state(s)
-        mi, lami = sfcom.eigenframe(self.nlm, symframe=self.symframe, modelplane=self.modelplane) # [node,i,xyz], [node,i]
+        mi, lami = state.nlm_to_eig_arr(self.nlm, self.modelplane) # [node,i,xyz], [node,i]
 
         Ix = np.argmax(np.abs(mi[:, :, 0]), axis=1)  # (n_nodes,) -> index of vector with max x
         Iy = np.argmax(np.abs(mi[:, :, 1]), axis=1)  # (n_nodes,) -> index of vector with max y

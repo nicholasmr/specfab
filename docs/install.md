@@ -1,6 +1,6 @@
 # Install
 
-* Requires a version of Python between **3.6 and 3.11** &mdash; newer versions are not yet supported because specfab relies on `setuptools<=61`.
+* Requires a version of Python between **3.8>**.
 * Source code is [available here](https://github.com/nicholasmr/specfab).
 
 ## 🐧 Linux
@@ -61,13 +61,14 @@ make install
 
 # Initialize 
 
-Initialize `specfab` by running
+`specfab` has no internal variables, but it's advised clearly defining the truncation and fabric state vector size, writing explicitly:
 
 ```python
 import numpy as np
-from specfabpy import specfab as sf
+from specfabpy import state
 
-lm, nlm_len = sf.init(10) # L=10 truncation is sufficient for many cases
+L = 10 # spectral truncation
+lm, nlm_len = state.get_lm(L)
 
 nlm = np.zeros(nlm_len, dtype=np.complex64) # vector of harmonic expansion coefficients
 nlm[0] = 1/np.sqrt(4*np.pi) # normalized isotropic distribution

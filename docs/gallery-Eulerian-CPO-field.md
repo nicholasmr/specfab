@@ -52,7 +52,7 @@ Let us consider the Pine Island Glacier (PIG), Antarctica, as an example for how
 ```
 which looks like this:
 
-![](https://raw.githubusercontent.com/nicholasmr/specfab/main/docs/snippets/steady-SSA-solver/mesh.png){: style="width:480px"}
+![](snippets/steady-SSA-solver/mesh.png){: style="width:480px"}
 
 ➡️ Next, the CPO problem is solved using *FEniCS*+*specfab* and results plotted as follows:
 
@@ -61,6 +61,6 @@ which looks like this:
 ```
 The resulting plots are shown below, where the first row shows the velocity and strain rate field interpolated onto the model mesh, and the second and third row shows model results without and with DDRX, respectively. 
 
-![](https://raw.githubusercontent.com/nicholasmr/specfab/main/docs/snippets/steady-SSA-solver/PIG-gallery.png){: style="width:700px"}
+![](snippets/steady-SSA-solver/PIG-gallery.png){: style="width:700px"}
 
 

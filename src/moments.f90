@@ -1,243 +1,255 @@
 ! N. M. Rathmann <rathmann@nbi.ku.dk> and D. A. Lilien, 2019-
 
-! Normalized vector moments (structure tensors) given the spectral expansion coefficients of CPO.
+! Vector moments of CPO (aka. structure/orientation tensors)
 
 module moments 
 
-    use header
-    use mandel
-    use tensorproducts
+    use constants
+    use irrep
+    use tensorprod
 
     implicit none 
     
-    ! Set by init()
-    integer, private :: Lcap ! Truncation "L" of expansion series 
-    integer, private :: nlm_len
+    integer, private :: ii,jj, kk,ll, mm,nn, oo,pp
+    
+    !-------------------
+    ! ISOTROPIC TENSORS
+    !-------------------
     
     real(kind=dp), parameter :: a2_iso(3,3)     = identity/3
     real(kind=dp), parameter :: a4_iso(3,3,3,3) = reshape([ ( ( ( ( (identity(ii,jj)*identity(kk,ll)+identity(ii,kk)*identity(jj,ll)+identity(ii,ll)*identity(jj,kk))/15, ii=1,3), jj=1,3), kk=1,3), ll=1,3) ], [3,3,3,3]) 
     
+    ! Isotropic joint moment <q_j^2 q_k^2> of two orthogonal unit vectors (e.g. slip-system axes), averaged over all orientations of the triad
+    real(kind=dp), parameter :: a4_joint_iso(3,3,3,3) = reshape([ ( ( ( ( (4*identity(ii,jj)*identity(kk,ll)-identity(ii,kk)*identity(jj,ll)-identity(ii,ll)*identity(jj,kk))/30, ii=1,3), jj=1,3), kk=1,3), ll=1,3) ], [3,3,3,3])
+    
+    real(kind=dp), parameter :: a6_iso(3,3,3,3,3,3) = reshape([( ( ( ( ( ( ( &
+        identity(ii,jj)*a4_iso(kk,ll,mm,nn) + identity(ii,kk)*a4_iso(jj,ll,mm,nn) + identity(ii,ll)*a4_iso(jj,kk,mm,nn) &
+      + identity(ii,mm)*a4_iso(jj,kk,ll,nn) + identity(ii,nn)*a4_iso(jj,kk,ll,mm) &
+        )/7, ii=1,3), jj=1,3), kk=1,3), ll=1,3), mm=1,3), nn=1,3)], [3,3,3,3,3,3])
+
+    integer, private, parameter :: ide(3,3)  = nint(identity)            ! integer identity, for counting index occurrences
+    integer, private, parameter :: dfac(0:8) = (/1,0,1,0,3,0,15,0,105/)  ! (n-1)!! for even n, 0 for odd n
+    real(kind=dp), parameter :: a8_iso(3,3,3,3,3,3,3,3) = reshape([( ( ( ( ( ( ( ( &
+          dfac(ide(1,ii)+ide(1,jj)+ide(1,kk)+ide(1,ll)+ide(1,mm)+ide(1,nn)+ide(1,oo)+ide(1,pp)) &
+        * dfac(ide(2,ii)+ide(2,jj)+ide(2,kk)+ide(2,ll)+ide(2,mm)+ide(2,nn)+ide(2,oo)+ide(2,pp)) &
+        * dfac(ide(3,ii)+ide(3,jj)+ide(3,kk)+ide(3,ll)+ide(3,mm)+ide(3,nn)+ide(3,oo)+ide(3,pp)) &
+        /945.0d0, ii=1,3), jj=1,3), kk=1,3), ll=1,3), mm=1,3), nn=1,3), oo=1,3), pp=1,3)], [3,3,3,3,3,3,3,3])
+    
 contains      
 
-    subroutine initmoments(Lcap_) 
-
-        ! Needs to be called once before using the module routines.
-
-        implicit none    
-        integer, intent(in) :: Lcap_ ! Truncation "Lcap"
-        
-        Lcap = Lcap_ ! Save internal copy
-        nlm_len = nlm_lenvec(Lcap)
-    end
-
     !---------------------------------
-    ! Conversion between nlm and <c^k> 
+    ! ORIENTATION TENSORS
     !---------------------------------
-              
+
     function a2(nlm) 
-        ! a^(2) := <c^2> 
         implicit none
         complex(kind=dp), intent(in) :: nlm(:)
         real(kind=dp)                :: a2(3,3)
-
-        a2 = f_ev_c2(nlm(L0rng),nlm(L2rng))
+        a2 = sph_to_a2(ev_c2sph(nlm))
     end
 
     function a4(nlm) 
-        ! a^(4) := <c^4> 
         implicit none
         complex(kind=dp), intent(in) :: nlm(:)
-        real(kind=dp)                :: a4(3,3,3,3)
-        complex(kind=dp)             :: n00, n2m(-2:2), n4m(-4:4), n6m(-6:6)
+        real(kind=dp)                :: a4(3,3, 3,3)
+        a4 = sph_to_a4(ev_c4sph(nlm))
+    end
 
-        call decompose_nlm(nlm, n00,n2m,n4m,n6m)
-        a4 = f_ev_c4(n00,n2m,n4m)
-    end
-    
     function a6(nlm) 
-        ! a^(6) := <c^6> 
         implicit none
         complex(kind=dp), intent(in) :: nlm(:)
-        real(kind=dp)                :: a6(3,3,3,3,3,3)
-        complex(kind=dp)             :: n00, n2m(-2:2), n4m(-4:4), n6m(-6:6)
-        
-        call decompose_nlm(nlm, n00,n2m,n4m,n6m)
-        a6 = f_ev_c6(n00,n2m,n4m,n6m)
+        real(kind=dp)                :: a6(3,3, 3,3, 3,3)
+        a6 = sph_to_a6(ev_c6sph(nlm))
+    end
+
+    function a8(nlm) 
+        implicit none
+        complex(kind=dp), intent(in) :: nlm(:)
+        real(kind=dp)                :: a8(3,3, 3,3, 3,3, 3,3)
+        a8 = sph_to_a8(ev_c8sph(nlm))
     end
     
-    function a2_to_nlm(a2) result(nlm)
+    !---------------------------------
+    ! BUILD *MOMENTS* STATE
+    !---------------------------------
+    
+    ! caxes_to_ak(caxes, weights) returns the k-th order structure tensor <c^k> = sum_n weights(n)*c_n^k/sum_n weights(n) of an ensemble of grains
+    ! with c-axes caxes (need not be unit vectors) and weights (e.g. grain sizes; need not be normalized)
+ 
+    function caxes_to_a2(caxes, weights) result(ak)
+        implicit none
+        real(kind=dp), intent(in) :: caxes(:,:), weights(:) ! (grain no, xyz), (grain no)
+        real(kind=dp)             :: ak(3,3)
+        ak = reshape(symfill(caxes_moments(caxes, weights, 2), 2, 3**2), [3,3])
+    end
+ 
+    function caxes_to_a4(caxes, weights) result(ak)
+        implicit none
+        real(kind=dp), intent(in) :: caxes(:,:), weights(:) ! (grain no, xyz), (grain no)
+        real(kind=dp)             :: ak(3,3,3,3)
+        ak = reshape(symfill(caxes_moments(caxes, weights, 4), 4, 3**4), [3,3,3,3])
+    end
+ 
+    function caxes_to_a6(caxes, weights) result(ak)
+        implicit none
+        real(kind=dp), intent(in) :: caxes(:,:), weights(:) ! (grain no, xyz), (grain no)
+        real(kind=dp)             :: ak(3,3,3,3,3,3)
+        ak = reshape(symfill(caxes_moments(caxes, weights, 6), 6, 3**6), [3,3,3,3,3,3])
+    end
+ 
+    function caxes_to_a8(caxes, weights) result(ak)
+         implicit none
+        real(kind=dp), intent(in) :: caxes(:,:), weights(:) ! (grain no, xyz), (grain no)
+        real(kind=dp)             :: ak(3,3,3,3,3,3,3,3)
+        ak = reshape(symfill(caxes_moments(caxes, weights, 8), 8, 3**8), [3,3,3,3,3,3,3,3])
+    end
+ 
+    function caxes_moments(caxes, weights, k) result(u) ! nopy
+ 
+        ! Distinct entries u(nx,ny) = <cx^nx cy^ny cz^(k-nx-ny)> of <c^k> for an ensemble of grains (as used by symfill())
+ 
+        implicit none
+        real(kind=dp), intent(in) :: caxes(:,:), weights(:) ! (grain no, xyz), (grain no)
+        integer, intent(in)       :: k
+        real(kind=dp)             :: u(0:k,0:k), c(3)
+        integer                   :: nx, ny
+ 
+        u = 0.0d0
+        do nn = 1, size(caxes,1)
+            c = caxes(nn,:)/norm2(caxes(nn,:))
+            do nx = 0, k
+                do ny = 0, k-nx
+                    u(nx,ny) = u(nx,ny) + weights(nn) * c(x)**nx * c(y)**ny * c(z)**(k-nx-ny)
+                end do
+            end do
+        end do
+        u = u/sum(weights)
+    end
+
+    !---------------------------------
+    ! DEVIATORS OF MOMENTS
+    !---------------------------------
+
+    function dev_a2(a2)
+    
         implicit none
         real(kind=dp), intent(in) :: a2(3,3)
-        complex(kind=dp)          :: nlm(nlm_lenvec(2)) 
-        nlm = (0.0d0, 0.0d0) ! init
-        include "include/a2_to_nlm__body.f90"
+        real(kind=dp)             :: dev_a2(3,3)
+        
+        dev_a2 = a2 - a2_iso ! a2 - I/3
     end
-
-    function a4_to_nlm(a4) result(nlm)
+    
+    function dev_a4(a4)
+    
+        ! Deviatoric part of a4 (Zheng and Zou, 2001)
+       
         implicit none
         real(kind=dp), intent(in) :: a4(3,3,3,3)
-        complex(kind=dp)          :: nlm(nlm_lenvec(4)) 
-        real(kind=dp)             :: a4Mandel(6,6)        
-        nlm = 0.0d0 ! init
-        a4Mandel = a4_to_mat(a4) ! 6x6 Mandel matrix of a4
-        include "include/a4_to_nlm__body.f90"
+        real(kind=dp)             :: dev_a4(3,3,3,3), a2I(3,3,3,3), a2(3,3)
+        integer, parameter        :: n = 3
+        
+        a2 = reshape(matmul(reshape(a4, [n*n, n*n]), reshape(identity, [n*n])), [n, n]) ! a4 : I = a2
+        
+        a2I = reshape([ ( ( ( ( identity(ii,jj)*a2(kk,ll) + identity(ii,kk)*a2(jj,ll) + identity(ii,ll)*a2(jj,kk) &
+                              + identity(jj,kk)*a2(ii,ll) + identity(jj,ll)*a2(ii,kk) + identity(kk,ll)*a2(ii,jj) , ii=1,3), jj=1,3), kk=1,3), ll=1,3) ], [3,3,3,3]) 
+                              
+        dev_a4 = a4 - 1.0d0/7*a2I + 15.0d0/35*a4_iso 
     end
-
-    function a6_to_nlm(a6) result(nlm)
-        implicit none
-        real(kind=dp), intent(in) :: a6(3,3,3,3,3,3)
-        complex(kind=dp)          :: nlm(nlm_lenvec(6)) 
-        nlm = 0.0d0 ! init
-        include "include/a6_to_nlm__body.f90"
-    end
-
+    
     !---------------------------------
-    ! Conversion from ri to nlm
+    ! SYMMETRIZATIONS
     !---------------------------------
 
-    function ri_to_nlm(ri, wi, L) result(nlm)
-    
+    function a4_sym2(a4) result(X) ! nopy
+        ! symmetric part of a4: (a4_jjkk + a_kkjj)/2
         implicit none
-        real(kind=dp), intent(in)     :: ri(:,:), wi(:) ! (grain no, xyz), (grain no)
-        integer, intent(in)           :: L
-        integer                       :: N
-        real(kind=dp)                 :: a2mat(3,3), a4mat(3,3,3,3), a6mat(3,3,3,3,3,3)
-        complex(kind=dp)              :: nlm(nlm_lenvec(L)) 
-    
-        N = size(ri,1) ! number of grains
-        nlm = 0.0d0
-    
-        if (L == 2) then
-            a2mat = 0.0d0
-            do ii=1,N
-                a2mat = a2mat + wi(ii)*outerprod(ri(ii,:),ri(ii,:))
+        real(kind=dp), intent(in) :: a4(3,3,3,3)
+        real(kind=dp) :: X(3,3,3,3)
+        integer :: jj,kk ! loop indices
+        do jj=1,3
+            do kk=1,3
+                X(jj,kk,:,:) = (a4(jj,kk,:,:) + a4(:,:,jj,kk))/2
             end do
-            nlm(1:L2len) = a2_to_nlm(a2mat)
-            
-        elseif (L == 4) then
-            a4mat = 0.0d0
-            do ii=1,N
-                a4mat = a4mat + wi(ii)*outerprod4(ri(ii,:),ri(ii,:),ri(ii,:),ri(ii,:))
+        end do
+    end
+
+    function a4_sym4(a4) result(X) ! nopy
+        ! symmetric part of a4: (a4_jkjk + a4_kjkj + a4_jkkj + a4_kjjk)/4
+        ! input a4(j,j,k,k) = <m'_j m'_j m'_k m'_k>
+        implicit none
+        real(kind=dp), intent(in) :: a4(3,3,3,3)
+        real(kind=dp) :: X(3,3,3,3)
+        integer :: ii,jj,kk,ll ! loop indices
+        do ii=1,3
+            do jj=1,3
+                do kk=1,3
+                    do ll=1,3
+                        X(ii,jj,kk,ll) = (a4(ii,kk,jj,ll) + a4(kk,jj,ii,ll) + a4(ii,ll,kk,jj) + a4(ll,jj,kk,ii))/4 
+                    end do
+                end do
             end do
-            nlm(1:L4len) = a4_to_nlm(a4mat)
-            
-        else
-            a6mat = 0.0d0
-            do ii=1,N
-                a6mat = a6mat + wi(ii)*outerprod6(ri(ii,:),ri(ii,:),ri(ii,:),ri(ii,:),ri(ii,:),ri(ii,:))
-            end do
-            nlm(1:L6len) = a6_to_nlm(a6mat)
-        end if
+        end do
     end
 
     !---------------------------------
-    ! All moments <c^k> (k = 2,4,6,8)
+    ! MANDEL FORMS
     !---------------------------------
     
-    subroutine f_ev_ck(nlm, opt, ev_c2,ev_c4,ev_c6,ev_c8)
-        
-        ! "ev_ck" are the structure tensors <c^k> := a^(k) for a given n(theta,phi) prescribed in terms of "nlm" expansion coefficients.
-        
+    function a2_Mandel(nlm) result(ev)
+        ! 6x1 Mandel vector of a2
         implicit none
-        
         complex(kind=dp), intent(in) :: nlm(:)
-        character*1, intent(in)      :: opt 
-        real(kind=dp), intent(inout) :: ev_c2(3,3),ev_c4(3,3,3,3),ev_c6(3,3,3,3, 3,3),ev_c8(3,3,3,3, 3,3,3,3)
-        complex(kind=dp)             :: n00, n2m(-2:2), n4m(-4:4), n6m(-6:6), n8m(-8:8)
+        real(kind=dp)                :: ev(6)
         
-        call decompose_nlm(nlm, n00,n2m,n4m,n6m)
-        ev_c2 = f_ev_c2(n00,n2m)
-        ev_c4 = f_ev_c4(n00,n2m,n4m)
-        
-        if (opt == 'f') then
-            ! Full calculation?
-            n8m = nlm(L8rng)
-            ev_c6 = f_ev_c6(n00,n2m,n4m,n6m)
-            ev_c8 = f_ev_c8(n00,n2m,n4m,n6m,n8m)
-        else
-            ! Reduced calculation? Higher-order contributions not needed by caller.
-            ev_c6 = 0.0d0
-            ev_c8 = 0.0d0
-        end if
+        ev = mat_to_mvec(a2(nlm)) 
     end
-    
-    subroutine f_ev_ck_Mandel(nlm, ev_c2_Mandel, ev_c4_Mandel)
-            
-        ! a2 and a4 in Mandel's notation. 
-        ! Mandel's notation should be used wherever possible for performance.
-            
+
+    function a4_Mandel(nlm) result(ev)
+        ! 6x6 Mandel matrix of a4
         implicit none
-        
         complex(kind=dp), intent(in) :: nlm(:)
-        real(kind=dp), intent(out)   :: ev_c2_Mandel(6),ev_c4_Mandel(6,6)
         complex(kind=dp)             :: n00, n2m(-2:2), n4m(-4:4), n6m(-6:6)
+        real(kind=dp)                :: k, ev(6,6)
         
+        k = 0.0d0
+        ev = 0.0d0
         call decompose_nlm(nlm, n00,n2m,n4m,n6m)
-        ev_c2_Mandel = mat_to_vec(f_ev_c2(n00,n2m)) ! 6x1 Mandel vector of a2
-        ev_c4_Mandel = f_ev_c4_Mandel(n00,n2m,n4m)  ! 6x6 Mandel matrix of a4
+        include "include/a4_Mandel__body.inc"
+        ev = ev * k/ev_c0(n00)
     end
 
-    !---------------------------------
-    ! Individual <c^k> moments
-    !---------------------------------
-
-    function f_ev_c0(n00) result(ev)
-        ! Integral over orientation distribution = total number of c-axes = N
+    function ev_c0(n00) result(ev) ! nopy
+        ! Integral over orientation distribution
         complex(kind=dp), intent(in) :: n00
         real(kind=dp) :: ev
-        ev = REAL(sqrt(4*Pi)*n00)
-    end
-
-    function f_ev_c2(n00,n2m) result(ev)
-        implicit none
-        complex(kind=dp), intent(in) :: n00, n2m(-2:2)
-        complex(kind=dp) :: n2mhat(0:2)
-!        real(kind=dp) :: k = 0.0
-        real(kind=dp) :: ev(3,3)
-        ev = 0.0d0
-        include "include/ev_c2__body.f90"
-!        ev = ev * k/f_ev_c0(n00) ! not needed, <c^2> already normalized
+        ev = real(sqrt(4*Pi)*n00)
     end
     
-    function f_ev_c4(n00,n2m,n4m) result(ev)
-        implicit none
-        complex(kind=dp), intent(in) :: n00, n2m(-2:2), n4m(-4:4)
-        real(kind=dp) :: k = 0.0d0, ev(3,3, 3,3)
-        ev = 0.0d0
-        include "include/ev_c4__body.f90"
-        ev = ev * k/f_ev_c0(n00)
-    end
-    
-    function f_ev_c4_Mandel(n00,n2m,n4m) result(ev)
-        implicit none
-        complex(kind=dp), intent(in) :: n00, n2m(-2:2), n4m(-4:4)
-        real(kind=dp) :: k = 0.0d0, ev(6,6)
-        ev = 0.0d0
-        include "include/ev_c4_Mandel__body.f90"
-        ev = ev * k/f_ev_c0(n00)
-    end
-    
-    function f_ev_c6(n00,n2m,n4m,n6m) result(ev)
-        implicit none
-        complex(kind=dp), intent(in) :: n00, n2m(-2:2), n4m(-4:4), n6m(-6:6)
-        real(kind=dp) :: k = 0.0d0, ev(3,3, 3,3, 3,3)
-        ev = 0.0d0
-        include "include/ev_c6__body.f90"
-        ev = ev * k/f_ev_c0(n00)
-    end
-    
-    function f_ev_c8(n00,n2m,n4m,n6m,n8m) result(ev)
-        implicit none
-        complex(kind=dp), intent(in) :: n00, n2m(-2:2), n4m(-4:4), n6m(-6:6), n8m(-8:8)
-        real(kind=dp) :: k = 0.0d0, ev(3,3, 3,3, 3,3, 3,3)
-        ev = 0.0d0
-        include "include/ev_c8__body.f90"
-        ev = ev * k/f_ev_c0(n00)
-    end
-
     !---------------------------------
-    ! Orthogonal distribution
+    ! AUX
     !---------------------------------
+    
+    subroutine decompose_nlm(nlm, n00,n2m,n4m,n6m) ! nopy
+
+        implicit none
+        
+        complex(kind=dp), intent(in)  :: nlm(:)
+        complex(kind=dp), intent(out) :: n00, n2m(-2:2), n4m(-4:4), n6m(-6:6)
+
+        n4m = 0.0d0
+        n6m = 0.0d0
+        
+        n00 = nlm(L0rng)
+        n2m = nlm(L2rng)
+        if (size(nlm) >= L4len) n4m = nlm(L4rng)
+        if (size(nlm) >= L6len) n6m = nlm(L6rng)
+    end
+    
+    !---------------------------------
+    ! ORTHOGONAL MOMENTS
+    !---------------------------------
+
+    ! Routines for olivine paper that approximate dynamics on SO(3) in terms of S^2 X S^2
     
     function a2_orth(blm,nlm) result(ev)
     
@@ -253,7 +265,7 @@ contains
         call decompose_nlm(nlm, n00,n2m,n4m,n6m)
         
         ev = 0.0
-        include "include/ev_v2__body.f90"
+        include "include/ev_v2__body.inc"
         ev = ev * k/norm
     end
     
@@ -271,7 +283,7 @@ contains
         call decompose_nlm(nlm, n00,n2m,n4m,n6m)
         
         ev = 0.0
-        include "include/ev_v4__body.f90"
+        include "include/ev_v4__body.inc"
         ev = ev * k/norm 
     end
   
@@ -288,7 +300,7 @@ contains
         call decompose_nlm(nlm, n00,n2m,n4m,n6m)
         
         ev = 0.0
-        include "include/ev_c2b2__body.f90"
+        include "include/ev_c2b2__body.inc"
         ev = ev * k/norm 
     end
     
@@ -306,55 +318,11 @@ contains
         call decompose_nlm(nlm, n00,n2m,n4m,n6m)
         
         ev = 0.0
-        include "include/ev_c2v2__body.f90"
+        include "include/ev_c2v2__body.inc"
         ev = ev * k/norm 
     end
-    
-    !---------------------------------
-    ! Irreducible parts
-    !---------------------------------
-    
-    function a2_irpart(a2_)
-        ! Irreducible part of a2 (Zheng and Zou, 2001)
-        implicit none
-        real(kind=dp), intent(in) :: a2_(3,3)
-        real(kind=dp)             :: a2_irpart(3,3)
-        
-        a2_irpart = a2_ - a2_iso ! a2 - I/3
-    end
-    
-    function a4_irpart(a2_,a4_)
-        ! Irreducible part of a4 (Zheng and Zou, 2001)
-        implicit none
-        real(kind=dp), intent(in) :: a2_(3,3), a4_(3,3,3,3)
-        real(kind=dp)             :: a4_irpart(3,3,3,3), a2I(3,3,3,3)
-        
-        a2I = reshape([ ( ( ( ( identity(ii,jj)*a2_(kk,ll) + identity(ii,kk)*a2_(jj,ll) + identity(ii,ll)*a2_(jj,kk) &
-                              + identity(jj,kk)*a2_(ii,ll) + identity(jj,ll)*a2_(ii,kk) + identity(kk,ll)*a2_(ii,jj) , ii=1,3), jj=1,3), kk=1,3), ll=1,3) ], [3,3,3,3]) 
-        a4_irpart = a4_ - 1.0d0/7*a2I + 15.0d0/35*a4_iso 
-    end
-    
-    !---------------------------------
-    ! AUX
-    !---------------------------------
-    
-    subroutine decompose_nlm(nlm, n00,n2m,n4m,n6m)
 
-        implicit none
-        
-        complex(kind=dp), intent(in)  :: nlm(:)
-        complex(kind=dp), intent(out) :: n00, n2m(-2:2), n4m(-4:4), n6m(-6:6)
-
-        n4m = 0.0d0
-        n6m = 0.0d0
-        
-        n00 = nlm(L0rng)
-        n2m = nlm(L2rng)
-        if (size(nlm) >= nlm_lenvec(4)) n4m = nlm(L4rng)
-        if (size(nlm) >= nlm_lenvec(6)) n6m = nlm(L6rng)
-    end
-    
-    subroutine ai_orthotropic(qlm_1,qlm_2,qlm_3, a2_i, a4_ii, a4_jk)
+    subroutine ai_ortho(qlm_1,qlm_2,qlm_3, a2_i, a4_ii, a4_jk)
     
         implicit none
         
@@ -383,7 +351,7 @@ contains
         end if
     end
     
-    subroutine ai_orthotropic_discrete(qi, a2_i, a4_ii, a4_jk)
+    subroutine ai_ortho_discrete(qi, a2_i, a4_ii, a4_jk)
 
         implicit none
         
@@ -402,18 +370,18 @@ contains
         
             do ii=1,3
                 q1 = qi(ii,:,nn) ! use q1 as dummy
-                a2_i(ii, :,:)      = a2_i(ii, :,:)      + outerprod(q1,q1)/N
-                a4_ii(ii, :,:,:,:) = a4_ii(ii, :,:,:,:) + outerprod4(q1,q1,q1,q1)/N
+                a2_i(ii, :,:)      = a2_i(ii, :,:)      + outer(q1,q1)/N
+                a4_ii(ii, :,:,:,:) = a4_ii(ii, :,:,:,:) + outer4(q1,q1,q1,q1)/N
             end do 
             
             q1 = qi(1,:,nn)
             q2 = qi(2,:,nn)
             q3 = qi(3,:,nn)
             
-            a4_jk(1, :,:,:,:) = a4_jk(1, :,:,:,:) + outerprod4(q2,q2, q3,q3)/N
-            a4_jk(2, :,:,:,:) = a4_jk(2, :,:,:,:) + outerprod4(q1,q1, q3,q3)/N
-            a4_jk(3, :,:,:,:) = a4_jk(3, :,:,:,:) + outerprod4(q1,q1, q2,q2)/N
+            a4_jk(1, :,:,:,:) = a4_jk(1, :,:,:,:) + outer4(q2,q2, q3,q3)/N
+            a4_jk(2, :,:,:,:) = a4_jk(2, :,:,:,:) + outer4(q1,q1, q3,q3)/N
+            a4_jk(3, :,:,:,:) = a4_jk(3, :,:,:,:) + outer4(q1,q1, q2,q2)/N
         end do
-    end
-    
+    end    
+   
 end module moments

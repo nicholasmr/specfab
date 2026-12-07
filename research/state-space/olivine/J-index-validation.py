@@ -1,4 +1,4 @@
-# N. M. Rathmann <rathmann@nbi.ku.dk>, 2022-2024
+# N. M. Rathmann <rathmann@nbi.ku.dk>, 2022-
 
 import copy, sys, code # code.interact(local=locals())
 import numpy as np
@@ -11,45 +11,37 @@ sys.path.insert(0, '..')
 from localheader import *
 from experiments import * # experiment definitions (data structures for experiment files, etc.)
 
-from specfabpy import specfab as sf
-from specfabpy import constants as sfconst
-from specfabpy import integrator as sfint
-from specfabpy import plotting as sfplt
+from specfabpy.integrate import lagrangianparcel
+from specfabpy import constants as sfconst, state, plotting as sfplt
 FS = sfplt.setfont_tex(fontsize=12)
 FSLEG = FS-1
-
-#--------------------
-# Run options
-#--------------------
-
-L = 20
-Nt = 150
 
 #--------------------
 # Model integratation
 #--------------------
 
 ### specfab runs
+Nt = 150
+L = 20
+lm, nlm_len = state.get_lm(L)
 
-lm, nlm_len = sf.init(L) 
+DK_uc, tar_uc = dict(type='ps', axis=2, tau=+1, q=0), -0.95
+DK_ue, tar_ue = dict(type='ps', axis=2, tau=-1, q=0), 5
 
-mod_uc, target_uc = dict(type='ps', axis=2, T=+1, r=0), -0.95
-mod_ue, target_ue = dict(type='ps', axis=2, T=-1, r=0), 5
-
-kwargs   = dict(Nt=Nt, zeta=0, nu=1, Gamma0=None, Lambda=None)
-kwargs_D = dict(Nt=Nt, zeta=0, nu=1, Gamma0=None, Lambda=2.5e-2)
+kwargs   = dict(Nt=Nt, nu_mul=1, Gamma0=None, Lambda0=None)
+kwargs_D = dict(Nt=Nt, nu_mul=1, Gamma0=None, Lambda0=2.5e-2)
 
 iota = -1 # model slip plane directions
-nlm_uc1,  sf_F_uc1,  *_ = sfint.lagrangianparcel(sf, mod_uc, target_uc, iota=iota, **kwargs) 
-nlm_ue1,  sf_F_ue1,  *_ = sfint.lagrangianparcel(sf, mod_ue, target_ue, iota=iota, **kwargs) 
-nlmd_uc1, sfd_F_uc1, *_ = sfint.lagrangianparcel(sf, mod_uc, target_uc, iota=iota, **kwargs_D)
-nlmd_ue1, sfd_F_ue1, *_ = sfint.lagrangianparcel(sf, mod_ue, target_ue, iota=iota, **kwargs_D) 
+nlm_uc1,  sf_F_uc1,  *_ = lagrangianparcel(DK_uc, tar_uc, L, iota=iota, **kwargs) 
+nlm_ue1,  sf_F_ue1,  *_ = lagrangianparcel(DK_ue, tar_ue, L, iota=iota, **kwargs) 
+nlmd_uc1, sfd_F_uc1, *_ = lagrangianparcel(DK_uc, tar_uc, L, iota=iota, **kwargs_D)
+nlmd_ue1, sfd_F_ue1, *_ = lagrangianparcel(DK_ue, tar_ue, L, iota=iota, **kwargs_D) 
 
 iota = +1 # model slip plane normals
-nlm_uc2,  sf_F_uc2,  *_ = sfint.lagrangianparcel(sf, mod_uc, target_uc, iota=iota, **kwargs) 
-nlm_ue2,  sf_F_ue2,  *_ = sfint.lagrangianparcel(sf, mod_ue, target_ue, iota=iota, **kwargs) 
-nlmd_uc2, sfd_F_uc2, *_ = sfint.lagrangianparcel(sf, mod_uc, target_uc, iota=iota, **kwargs_D)
-nlmd_ue2, sfd_F_ue2, *_ = sfint.lagrangianparcel(sf, mod_ue, target_ue, iota=iota, **kwargs_D) 
+nlm_uc2,  sf_F_uc2,  *_ = lagrangianparcel(DK_uc, tar_uc, L, iota=iota, **kwargs) 
+nlm_ue2,  sf_F_ue2,  *_ = lagrangianparcel(DK_ue, tar_ue, L, iota=iota, **kwargs) 
+nlmd_uc2, sfd_F_uc2, *_ = lagrangianparcel(DK_uc, tar_uc, L, iota=iota, **kwargs_D)
+nlmd_ue2, sfd_F_ue2, *_ = lagrangianparcel(DK_ue, tar_ue, L, iota=iota, **kwargs_D) 
 
 ### Load D-Rex runs
 drex_nlm_ue1, drex_F_ue1 = load_drex_run('axisymmetricExtension',   1)
@@ -78,27 +70,28 @@ ax.plot([x0,x0], [0,10], ':', lw=1.1, c=c)
 ax.text(1*(x0-dx), y0, r'$\uparrow$ {Compression}', color=c, rotation=90, horizontalalignment='right', verticalalignment='bottom', fontsize=FSLEG)
 ax.text(1*(x0+dx), y0, r'$\downarrow$ {Extension}', color=c, rotation=90, horizontalalignment='left',  verticalalignment='bottom', fontsize=FSLEG)
 
-
 ### Model lines
 
 lw = 1.75
 color_b = sfplt.c_red
 color_n = sfplt.c_blue 
 
-ax.plot(f_strainzz(sf_F_uc1), f_J(nlm_uc1), '-', c=color_b, lw=lw, label=r'SDM') 
-ax.plot(f_strainzz(sf_F_ue1), f_J(nlm_ue1), '-', c=color_b, lw=lw) 
-ax.plot(f_strainzz(sf_F_uc2), f_J(nlm_uc2), '-', c=color_n, lw=lw)
-ax.plot(f_strainzz(sf_F_ue2), f_J(nlm_ue2), '-', c=color_n, lw=lw) 
+Lmax = 6
 
-ax.plot(f_strainzz(sfd_F_uc1), f_J(nlmd_uc1), '--', c=color_b, lw=lw, label=r'SDM + $\mathcal{D}$') 
-ax.plot(f_strainzz(sfd_F_ue1), f_J(nlmd_ue1), '--', c=color_b, lw=lw) 
-ax.plot(f_strainzz(sfd_F_uc2), f_J(nlmd_uc2), '--', c=color_n, lw=lw)
-ax.plot(f_strainzz(sfd_F_ue2), f_J(nlmd_ue2), '--', c=color_n, lw=lw) 
+ax.plot(f_strainzz(sf_F_uc1), state.pfJ_arr(nlm_uc1, Lmax), '-', c=color_b, lw=lw, label=r'SDM') 
+ax.plot(f_strainzz(sf_F_ue1), state.pfJ_arr(nlm_ue1, Lmax), '-', c=color_b, lw=lw) 
+ax.plot(f_strainzz(sf_F_uc2), state.pfJ_arr(nlm_uc2, Lmax), '-', c=color_n, lw=lw)
+ax.plot(f_strainzz(sf_F_ue2), state.pfJ_arr(nlm_ue2, Lmax), '-', c=color_n, lw=lw) 
 
-ax.plot(f_strainzz(drex_F_uc1), f_J(drex_nlm_uc1), ':', color=color_b, lw=lw, label=r'D-Rex')
-ax.plot(f_strainzz(drex_F_ue1), f_J(drex_nlm_ue1), ':', color=color_b, lw=lw)
-ax.plot(f_strainzz(drex_F_uc2), f_J(drex_nlm_uc2), ':', color=color_n, lw=lw)
-ax.plot(f_strainzz(drex_F_ue2), f_J(drex_nlm_ue2), ':', color=color_n, lw=lw)
+ax.plot(f_strainzz(sfd_F_uc1), state.pfJ_arr(nlmd_uc1, Lmax), '--', c=color_b, lw=lw, label=r'SDM + $\mathcal{D}$') 
+ax.plot(f_strainzz(sfd_F_ue1), state.pfJ_arr(nlmd_ue1, Lmax), '--', c=color_b, lw=lw) 
+ax.plot(f_strainzz(sfd_F_uc2), state.pfJ_arr(nlmd_uc2, Lmax), '--', c=color_n, lw=lw)
+ax.plot(f_strainzz(sfd_F_ue2), state.pfJ_arr(nlmd_ue2, Lmax), '--', c=color_n, lw=lw) 
+
+ax.plot(f_strainzz(drex_F_uc1), state.pfJ_arr(drex_nlm_uc1, Lmax), ':', color=color_b, lw=lw, label=r'D-Rex')
+ax.plot(f_strainzz(drex_F_ue1), state.pfJ_arr(drex_nlm_ue1, Lmax), ':', color=color_b, lw=lw)
+ax.plot(f_strainzz(drex_F_uc2), state.pfJ_arr(drex_nlm_uc2, Lmax), ':', color=color_n, lw=lw)
+ax.plot(f_strainzz(drex_F_ue2), state.pfJ_arr(drex_nlm_ue2, Lmax), ':', color=color_n, lw=lw)
 
 ### Experimental data points
 
@@ -119,21 +112,20 @@ color_lb = '#f4a582'
 ms = 8.0
 mew = 1.4 # marker edge width
 
-correlations = []
-for expr in experiments:
-    fcorr = "observed-states/%s.p"%(expr['path']) 
-    print('=== Loading correlations: %s ==='%(fcorr))
-    corr = pickle.load(open(fcorr, "rb"))
-    correlations.append(corr) 
-
 for axname in ['b', 'n']:
     for jj,expr in enumerate(experiments):
-    
-        x = correlations[jj]['%s20'%(axname)]
-        y = correlations[jj]['%s40'%(axname)]
-        z = correlations[jj]['%s60'%(axname)]
-        J = [f_J(np.array([norm, x[ii],y[ii],z[ii]]), Iend=-1) for ii in np.arange(len(x))]
 
+        corr = load_olivine_experiment(expr, hatnorm=False)
+        x = np.array(corr['%s20'%(axname)])
+        y = np.array(corr['%s40'%(axname)])
+        z = np.array(corr['%s60'%(axname)])
+
+        Lmax = 6
+        nlm = np.zeros((len(x),sfconst.nlm_lenvec[Lmax]), dtype=np.complex64)
+        for ii in range(len(x)):
+            nlm[ii,:] = state.nlm_iso(Lmax)
+            nlm[ii,sfconst.IL0[[2,4,6]]] = [x[ii],y[ii],z[ii]]
+        J = state.pfJ_arr(nlm, Lmax)
         X = np.array(expr['Fzz'])
         
         strainzz = X-1
@@ -157,6 +149,28 @@ h2, = ax.plot([-3,-2], [0,1], '-', color=color_n)
 hleg = ax.legend([h1,h2], ['$b$', '$n$'], ncol=1, loc=2, bbox_to_anchor=(0.4,1.03), labelspacing=0.15, **legkwargs)
 
 ax.add_artist(leg)
+        
+### DEBUG 
+if 0:
+    if 1:
+        nlm =  nlm_ue2
+        F   = sf_F_ue2
+    else:
+        nlm =  nlmd_ue2
+        F   = sfd_F_ue2
+    W = 0.3
+    y0 = -0.05
+    positions = [
+        [0.55, y0, W,W],
+        [0.7, y0, W,W],
+        [0.85, y0, W,W],]
+    geo, prj = sfplt.getprojection(rotation=45, inclination=50)
+    for i, pos in enumerate(positions):
+        axin = plt.axes(pos, projection=prj) #, transform=ax.transData)
+        axin.set_global()
+        I = int(len(nlm)/3 * i)
+        sfplt.plotODF(nlm[I], lm, axin, lvlset=[np.linspace(0, 0.6, 8), lambda x,p:'%.1f'%x], \
+            cblabel='%.1f'%f_strainzz(F)[I], cmap='Spectral', showcb=True, nchunk=50)
         
 ### Ticks, limits, etc.
 
@@ -188,7 +202,5 @@ sfplt.plotparcel(ax2, F_ue, **kwargs)
 
 ### Save fig
 
-f = 'J-index-validation'
-plt.savefig('%s.pdf'%(f), dpi=300)
-#os.system('pdfcrop %s.pdf %s.pdf'%(f,f))
+plt.savefig('J-index-validation.pdf', dpi=300, bbox_inches='tight', pad_inches=0.1)
 

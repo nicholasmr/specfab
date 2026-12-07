@@ -1,6 +1,6 @@
 # Deformation kinematics
 
-![](https://raw.githubusercontent.com/nicholasmr/specfab/main/images/deformation/displacement-field.png#center){: style="width:630px"}
+![](https://raw.githubusercontent.com/nicholasmr/specfab/main/images/deformation/displacement-field.png#center){: style="width:600px"}
 
 The [deformation gradient tensor](https://www.continuummechanics.org/deformationgradient.html) ${\bf F}$ quantifies how infinitesimal material elements (line, area, or volume) are deformed relative to some original reference configuration.
 The strain tensor ${\boldsymbol \epsilon}$ is derived from ${\bf F}$ and is a measure of how a material deforms, excluding rigid body motions like rotation and translation.
@@ -101,7 +101,7 @@ $$
 The above expressions are accessible in specfab as follows
 
 ```python
---8<-- "docs/snippets/defkin-pureshear.py"
+--8<-- "docs/snippets/deformation-kinematics/dk-pureshear.py"
 ```
 
 ### Simple shear
@@ -151,7 +151,7 @@ Thus, $\tau$ is the time it takes to reach a shear angle of $\gamma=45^\circ$ fr
 The above expressions are accessible in specfab as follows
 
 ```python
---8<-- "docs/snippets/defkin-pureshear.py"
+--8<-- "docs/snippets/deformation-kinematics/dk-pureshear.py"
 ```
 
 - - -
@@ -161,7 +161,7 @@ The above expressions are accessible in specfab as follows
 Given a deformation gradient ${\bf F}$, the resulting deformed parcel shape can be plotting as follows: 
 
 ```python
---8<-- "docs/snippets/defkin-parcel.py"
+--8<-- "docs/snippets/deformation-kinematics/dk-parcel.py"
 ```
-![](https://raw.githubusercontent.com/nicholasmr/specfab/main/tests/deformation-kinematics/deformed-parcel.png){: style="width:450px"}
+![](snippets/deformation-kinematics/dk-parcel.png){: style="width:450px"}
 

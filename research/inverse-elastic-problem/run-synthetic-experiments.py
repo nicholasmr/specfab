@@ -1,4 +1,4 @@
-# Nicholas M. Rathmann <rathmann@nbi.ku.dk>, 2022
+# N. M. Rathmann <rathmann@nbi.ku.dk>, 2022-
 
 """
 Script for running synthetic experiments: inferring the ODF from forward-modelled phase velocities *given* a prescribed ODF
@@ -16,13 +16,12 @@ from scipy.spatial.transform import Rotation as R
 from inverseproblem import * # Routines for solving inverse problems
 from Cij import *            # Monocrystal elastic parameters
 
-from specfabpy import specfab as sf 
-from specfabpy import discrete as sfdsc 
+from specfabpy import state
 from specfabpy import plotting as sfplt
 FS = sfplt.setfont_tex(fontsize=12)
 
 L = 4
-lm, nlm_len = sf.init(L) # L=4 suffices here
+lm, nlm_len = state.get_lm(L) # L=4 suffices here
 
 import matplotlib.pyplot as plt
 import matplotlib.gridspec as gridspec
@@ -38,9 +37,9 @@ VERBOSE_INVERSION = 0 # Verbose inversion
 # Synthetic experiments
 #--------------------
 
-nlm_sm = sf.nlm_ideal([1,0,0], 0, L) # Horizontal single maximum
-nlm_dm = (nlm_sm + sf.nlm_ideal([0,1,0], 0, L))/2 # Horizontal double maximum
-nlm_gd = sf.rotate_nlm(sf.rotate_nlm(sf.nlm_ideal([0,0,1], np.pi/2, L), np.pi/2, 0), 0, np.pi/2) # Vertical girdle
+nlm_sm = state.nlm_ideal([1,0,0], 0, L) # Horizontal single maximum
+nlm_dm = (nlm_sm + state.nlm_ideal([0,1,0], 0, L))/2 # Horizontal double maximum
+nlm_gd = state.rotate_nlm(state.rotate_nlm(state.nlm_ideal([0,0,1], np.pi/2, L), np.pi/2, 0), 0, np.pi/2) # Vertical girdle
 
 EXPERIMENTS = {
     'singlemax': {'nlm':nlm_sm, 'name':'Horizontal single maximum'}, \

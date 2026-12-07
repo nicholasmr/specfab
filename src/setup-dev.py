@@ -1,23 +1,45 @@
+# N. M. Rathmann <rathmann@nbi.ku.dk> and D. A. Lilien, 2019-
+
 import glob
-from  distutils.core import setup
+from distutils.core import setup
 
 if len(glob.glob('specfabpy/*.so')) == 0:
     print('No compiled specfabpy found. Run `make specfabpy`')
 else:
-    setup(name='specfabpy',
-          version='3000.0.0',
-          author="Nicholas M. Rathmann and David A. Lilien",
-          author_email="rathmann@nbi.ku.dk",
-          description="specfab Python module",
-          url="https://github.com/nicholasmr/specfab",
-          install_requires=["scipy","cmasher","cartopy"],
-          packages=['.'],
-          package_data={
-                '': [
-                    'specfabpy/specfabpy.cpython*.so', 
-                    'specfabpy/*.py', 
-                    'specfabpy/fenics/*.py',
-                    'specfabpy/firedrake/*.py',
-                    'specfabpy/tamm/*.py',
-                ]},
-    )
+
+    if 1:
+    
+        ### Install using same name as pypi package (specfabpy)
+        
+        setup(name='specfabpy',
+              version='3000.0.0',
+              install_requires=["scipy","cmasher","cartopy","tabulate","termcolor"],
+              packages=['.'],
+              package_data={
+                    '': [
+                        'specfabpy/*.so', 
+                        'specfabpy/*.py', 
+                        'specfabpy/fenics/*.py',
+                        'specfabpy/firedrake/*.py',
+                        'specfabpy/tamm/*.py',
+                    ]},
+        )
+
+    else:
+    
+        ### Install using alternate name
+        # ...for having pypi package and experimental versions simultaneously installed for debugging
+
+        setup(name='specfabpydev',
+              version='3000.0.0',
+              install_requires=["scipy","cmasher","cartopy","tabulate","termcolor"],
+              package_dir={'specfabpydev': 'specfabpy'},   # install ./specfabpy as import name "specfabpydev"
+              packages=['specfabpydev'],                   # top-level *.py are included automatically
+              package_data={'specfabpydev': [
+                    '*.so',
+                    'fenics/*.py',
+                    'firedrake/*.py',
+                    'tamm/*.py',
+              ]},
+        )
+

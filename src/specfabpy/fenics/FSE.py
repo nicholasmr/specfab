@@ -1,9 +1,8 @@
-#!/usr/bin/python3
-# Nicholas M. Rathmann <rathmann@nbi.ku.dk>, 2021-2023
+# N. M. Rathmann <rathmann@nbi.ku.dk>, 2021-
 
 import numpy as np
 from dolfin import *
-from .. import common as sfcom
+from ..integrate import F2C
 
 class FSE():
     
@@ -50,8 +49,7 @@ class FSE():
         
     def eigenframe(self, x, y, modelplane=None):
         F = np.reshape(self.F(x,y), (2,2))
-#        return sfcom.eigenframe(sfcom.F2C(F), modelplane=modelplane)
-        lami, ei = np.linalg.eig(sfcom.F2C(F))
+        lami, ei = np.linalg.eig(F2C(F))
         I = np.flip(lami.argsort()) # largest eigenvalue pair is first entry
         ei, lami = ei[:,I], lami[I]
         return ei.T, lami

@@ -1,5 +1,4 @@
-#!/usr/bin/python3
-# N. Rathmann <rathmann@nbi.ku.dk>, 2024-
+# N. M. Rathmann <rathmann@nbi.ku.dk>, 2024-
 
 """
 Fancy version of steadyCPO() class with plotting routines etc. for Rathmann et al. (2025)
@@ -7,9 +6,9 @@ Fancy version of steadyCPO() class with plotting routines etc. for Rathmann et a
 
 import numpy as np
 from specfabpy.fenics.steadyCPO import steadyCPO
+from specfabpy import state
 
 import matplotlib.pyplot as plt
-#import matplotlib.colors as colors
 import matplotlib.gridspec as gridspec
 from matplotlib.lines import Line2D
 import matplotlib.patheffects as pe
@@ -24,7 +23,7 @@ class steadyCPOfancy(steadyCPO):
     kw_vel  = dict(kw_tcf=dict(cmap=cmc.lipari, extend='both', levels=np.logspace(0.5, 3.5, 13), norm='log'), kw_cb=dict(label=r'$u$ (\SI{}{\metre\per\year})'))
     kw_epsE = dict(kw_tcf=dict(cmap=cmc.turku_r, extend='max', levels=np.arange(0, 50+.01, 5)), kw_cb=dict(label=r'$\dot{\epsilon}_{\mathrm{e,iso}}$ (\SI{e-3}{\per\year})'))
     kw_dlam = dict(kw_tcf=dict(cmap=cmc.lapaz_r, extend='max', levels=np.arange(0, 0.8+.01, 0.1)), kw_cb=dict(label=r'$\Delta\lambda$', ticks=np.arange(0, 1+.01, 0.2)))
-    kw_E    = dict(kw_tcf=dict(cmap='RdGy_r', extend='max', levels=np.arange(0, 4+.01, 0.25), norm='center', vcenter=1), kw_cb=dict(label=r'$E$', ticks=np.arange(0, 4+.01, 1)))
+    kw_E    = dict(kw_tcf=dict(cmap='PuOr_r', extend='max', levels=np.arange(0, 4+.01, 0.25), norm='center', vcenter=1), kw_cb=dict(label=r'$E$', ticks=np.arange(0, 4+.01, 1)))
 
     figsize     = (4,4)
     kw_gs       = dict()
@@ -115,7 +114,7 @@ class steadyCPOfancy(steadyCPO):
                 axin = plt.axes([self.kw_MODF['axloc'][ii][0]-W/2, self.kw_MODF['axloc'][ii][1]-H/2, W, H], projection=prj) 
                 axin.set_global()
                 nlm = fab.get_nlm(x/self.mapscale, y/self.mapscale)/np.sqrt(4*np.pi) 
-                if ROTATE_TO_XY: nlm = fab.sf.rotate_nlm_xz2xy(nlm) # rotate to usual x--y map plane view for SSA models
+                if ROTATE_TO_XY: nlm = state.rotate_nlm_xz2xy(nlm) # rotate to usual x--y map plane view for SSA models
                 sfplt.plotODF(nlm, fab.lm, axin, lvlset=(np.linspace(0.0, lvlmax, 8), lambda x,p:'%.1f'%x), showcb=False, nchunk=None)
                 sfplt.plotcoordaxes(axin, geo, axislabels='vuxi', negaxes=False, color='k', fontsize=FS+1.5)
                 

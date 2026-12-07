@@ -1,5 +1,4 @@
-#!/usr/bin/python3
-# Nicholas Rathmann <rathmann@nbi.ku.dk>, 2024-
+# N. M. Rathmann <rathmann@nbi.ku.dk>, 2024-
 
 """
 Standalone plotter for results of steady SSA fabric solver

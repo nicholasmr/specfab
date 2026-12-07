@@ -1,10 +1,9 @@
-#!/usr/bin/python3
-# Nicholas M. Rathmann <rathmann@nbi.ku.dk>, 2022-
+# N. M. Rathmann <rathmann@nbi.ku.dk>, 2022-
 
 #import code # code.interact(local=locals())
 import numpy as np
 from dolfin import *
-from ..common import *
+from ..utils import mat2d, mat3d
 
 
 class Isotropic():

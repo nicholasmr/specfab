@@ -1,23 +1,15 @@
-#!/usr/bin/python3
-# N. M. Rathmann <rathmann@nbi.ku.dk>, 2023
+# N. M. Rathmann <rathmann@nbi.ku.dk>, 2023-
 
 import sys, os, code # code.interact(local=locals())
-
 import numpy as np
-from specfabpy import specfab as sf__
+from specfabpy import state, viscoplastic as vp
 
-# private
-L__ = 8
-lm__, nlm_len__ = sf__.init(L__) 
+L = 8
+lm, nlm_len = state.get_lm(L) 
 
 m, t, t2 = np.array([0,0,1]), np.array([1,0,0]), np.array([0,1,0])
 p, q = (m+t)/np.sqrt(2), (m-t)/np.sqrt(2)
 mm, mt, pq = np.tensordot(m,m, axes=0), np.tensordot(m,t, axes=0), np.tensordot(p,q, axes=0)
-
-tau0 = 1 # results are independant of the stress magnitude
-tau_mm = tau0*(np.identity(3)/3 - mm) 
-tau_mt = tau0*(mt + mt.T) 
-tau_pq = tau0*(pq + pq.T)
 
 def Eij_maps_tranisotropic(X,Y, paramcombo, nlm=None, Ecc=None, Eca=None, alpha=None, n_grain=1):
 
@@ -26,7 +18,7 @@ def Eij_maps_tranisotropic(X,Y, paramcombo, nlm=None, Ecc=None, Eca=None, alpha=
     size = (len(Y),len(X))
     Emm_map, Emt_map, Epq_map = np.zeros(size), np.zeros(size), np.zeros(size)
 
-    if nlm is None: nlm = sf__.nlm_ideal(m, 0, L__) # assume unidirectional in z
+    if nlm is None: nlm = state.nlm_ideal(m, 0, L) # assume unidirectional in z
     else: pass
 
     for ii,y in enumerate(Y):
@@ -48,9 +40,9 @@ def Eij_maps_tranisotropic(X,Y, paramcombo, nlm=None, Ecc=None, Eca=None, alpha=
                 
             grain_params = ((Ecc,Eca), alpha, n_grain)
             
-            Emm_map[ii,jj] = sf__.Evw_tranisotropic(nlm, m,m,tau_mm, *grain_params)
-            Emt_map[ii,jj] = sf__.Evw_tranisotropic(nlm, m,t,tau_mt, *grain_params)
-            Epq_map[ii,jj] = sf__.Evw_tranisotropic(nlm, p,q,tau_pq, *grain_params)
+            Emm_map[ii,jj] = vp.Evw_tiso(nlm, m,m, *grain_params)
+            Emt_map[ii,jj] = vp.Evw_tiso(nlm, m,t, *grain_params)
+            Epq_map[ii,jj] = vp.Evw_tiso(nlm, p,q, *grain_params)
             
             
     return Emm_map, Emt_map, Epq_map, X_map, Y_map
@@ -65,11 +57,11 @@ def Eij_maps_orthotropic(X,Y, paramcombo, Eii_grain=None, n_grain=1):
 
     Eij_grain = np.ones(6)
 
-    nlm_1 = sf__.nlm_ideal(t, 0, L__) # b unidir
-    nlm_2 = sf__.nlm_ideal(m, 0, L__) # n unidir
-    nlm_3 = sf__.nlm_ideal(t2, 0, L__) # v unidir
+    qlm_1 = state.nlm_ideal(t, 0, L) # b unidir
+    qlm_2 = state.nlm_ideal(m, 0, L) # n unidir
+    qlm_3 = state.nlm_ideal(t2, 0, L) # v unidir
     
-#    nlm_3 = 0*nlm_1 # infer from nlm_1 and nlm_2
+#    qlm_3 = 0*qlm_1 # infer from qlm_1 and qlm_2
 
 #    code.interact(local=locals())
 
@@ -99,13 +91,12 @@ def Eij_maps_orthotropic(X,Y, paramcombo, Eii_grain=None, n_grain=1):
             grain_params = (Eij_grain, alpha, n_grain)
 
             if 1:            
-                Emm_map[ii,jj] = sf__.Evw_orthotropic(nlm_1,nlm_2,nlm_3, m,m,tau_mm, *grain_params)
-                Emt_map[ii,jj] = sf__.Evw_orthotropic(nlm_1,nlm_2,nlm_3, m,t,tau_mt, *grain_params)
-#            Epq_map[ii,jj] = sf__.Evw_orthotropic(nlm_1,nlm_2,nlm_3, p,q,tau_pq, *grain_params) # not needed
+                Emm_map[ii,jj] = vp.Evw_ortho(qlm_1,qlm_2,qlm_3, m,m, *grain_params)
+                Emt_map[ii,jj] = vp.Evw_ortho(qlm_1,qlm_2,qlm_3, m,t, *grain_params)
             
     grain_params_iso = ((1,1,1, 1,1,1), alpha, n_grain)
-    print('%s isotropic mm:'%(paramcombo), sf__.Evw_orthotropic(nlm_1,nlm_2,nlm_3, m,m,tau_mm, *grain_params_iso))
-    print('%s isotropic mt:'%(paramcombo), sf__.Evw_orthotropic(nlm_1,nlm_2,nlm_3, m,t,tau_mt, *grain_params_iso))
+    print('%s isotropic mm:'%(paramcombo), vp.Evw_ortho(qlm_1,qlm_2,qlm_3, m,m, *grain_params_iso))
+    print('%s isotropic mt:'%(paramcombo), vp.Evw_ortho(qlm_1,qlm_2,qlm_3, m,t, *grain_params_iso))
             
     return Emm_map, Emt_map, Epq_map, X_map, Y_map
 

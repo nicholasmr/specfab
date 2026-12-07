@@ -1,7 +1,6 @@
-# N. M. Rathmann <rathmann@nbi.ku.dk>, 2023
+# N. M. Rathmann <rathmann@nbi.ku.dk>, 2023-
 
 import sys, os, copy, code # code.interact(local=locals())
-
 import numpy as np
 
 import matplotlib.pyplot as plt
@@ -14,19 +13,13 @@ import cmasher as cmr
 sys.path.append('../')
 from localheader import *
 
-from specfabpy import specfab as sf
-from specfabpy import integrator as sfint
-from specfabpy import discrete as sfdsc
-from specfabpy import constants as sfconst
-from specfabpy import statespace as sfsp
-from specfabpy import plotting as sfplt
+from specfabpy import state, utils, constants as sfconst, viscoplastic as vp, plotting as sfplt
+from specfabpy.integrate import lagrangianparcel
 
 FS = sfplt.setfont_tex(fontsize=12)
 FSANNO = FS
 FSAX   = FS + 1
 FSLBL  = FS + 2.5
-
-norm = 1/np.sqrt(4*np.pi)
 
 USE_LMAX_AS_REF = 1
 
@@ -38,7 +31,7 @@ c_L10 = sfplt.c_dgreen
 #--------------------
 
 L = 10 # paper assuems L=10, do not change
-lm, nlm_len = sf.init(L) 
+lm, nlm_len = state.get_lm(L) 
 
 # Grain constants
 Ecc, n_grain = 1, 1
@@ -54,14 +47,14 @@ print('DYE 3 tests done on ice from z/H=%.2f to %.2f'%(1890/2037, 2006/2037))
 
 Nt = 200 # time steps for Lagragian parcel integration
 
-kwargs_LROT = dict(iota=1, Gamma0=None, nu=1) #      
+kwargs_LROT = dict(iota=1, Gamma0=None, nu_mul=1) #      
 DK = dict(type='ps', q=+0, tau=+1, axis=2)
 strain_target = -0.95 # simulate parcel deformation until this target strain
-nlm_uc, F_uc, time_uc, ugrad_uc = sfint.lagrangianparcel(sf, DK, strain_target, Nt=Nt, **kwargs_LROT)
+nlm_uc, F_uc, time_uc, ugrad_uc = lagrangianparcel(DK, strain_target, L, Nt=Nt, **kwargs_LROT)
 
 DK = dict(type='ps', q=+0, tau=-1, axis=2)
 strain_target = +6 # simulate parcel deformation until this target strain
-nlm_ue, F_ue, time_ue, ugrad_ue = sfint.lagrangianparcel(sf, DK, strain_target, Nt=Nt, **kwargs_LROT)
+nlm_ue, F_ue, time_ue, ugrad_ue = lagrangianparcel(DK, strain_target, L, Nt=Nt, **kwargs_LROT)
 
 #--------------------
 # Determine maps
@@ -69,9 +62,9 @@ nlm_ue, F_ue, time_ue, ugrad_ue = sfint.lagrangianparcel(sf, DK, strain_target, 
 
 ### Eij maps
 
-nlm_unidir = sf__.nlm_ideal(m, 0, L__)
+nlm_unidir = state.nlm_ideal(m, 0, L)
 nlm_ref = nlm_uc[-1,:]
-    
+
 RES = 550 # production
 #RES = 363 # faster
 #RES = 100 # debug
@@ -88,12 +81,7 @@ logalpha_list = np.logspace(-2, 0, RES) # Sachs--Taylor weight
 RESX = RESY = 8*50 
 xlims = [-1.42,2.525]
 ylims = [-1.5,3.55]
-
-isvalid, x,y = sfsp.nlm_isvalid_grid(xlims, ylims, RESX, RESY)
-imdat = np.ones((RESY, RESX, 4), dtype=float) # color (0,1,2) and alpha (3)
-for ii in range(RESY):
-    for jj in range(RESX):
-        imdat[ii,jj,:-1] = matplotlib.colors.to_rgb('w') if isvalid[ii,jj] else matplotlib.colors.to_rgb(sfplt.c_lgray)
+sp = utils.StateSpace(xlims, ylims, RESX, RESY)
 
 #--------------------
 # Plot
@@ -107,8 +95,8 @@ Eij_grain = (Ecc,Eca)
 grain_params = (Eij_grain, alpha, n_grain)
 
 # Verify unidirectional limit reproduces calibration target for bulk behaviour (Emt)
-Emt_actual = sf.Evw_tranisotropic(nlm_ref, m,t,tau_mt, *grain_params)
-Emm_actual = sf.Evw_tranisotropic(nlm_ref, m,m,tau_mm, *grain_params)
+Emt_actual = vp.Evw_tiso(nlm_ref, m,t, *grain_params)
+Emm_actual = vp.Evw_tiso(nlm_ref, m,m, *grain_params)
 print('Exz(Eca=%i, alpha=%.3f, nlm_ref) = %.3f (should be %.3f)'%(Eca, alpha, Emt_actual, Emt_ref))
 print('Ezz(Eca=%i, alpha=%.3f, nlm_ref) = %.3f'%(Eca, alpha, Emm_actual))
 
@@ -203,12 +191,13 @@ plt.sca(ax)
 
 ### Plot valid subspace
 
-im = ax.imshow(imdat, aspect='auto', extent=[np.amin(xlims), np.amax(xlims), np.amin(ylims), np.amax(ylims)], origin='lower', zorder=1)
+sp.plot_mask(ax)
 ax.text(1.95, -1.1, '{\\bf Unphysical}\n\\bf{eigenvalues}', color=sfplt.c_dgray, ha='center', fontsize=FSANNO)
 
 ### Plot Eij
 
-(Emm_smap, Emt_smap, x, y, isvalid) = sfsp.Eij_statemap_ice(grain_params, xlims, ylims, resx=RESX, resy=RESY)
+(Emm_smap, Emt_smap) = sp.Eij_map_ice(grain_params)
+x, y = sp.X, sp.Y
 CS = ax.contourf(x, y, Emt_smap, levels=lvls, extend='both', cmap=cmap, norm=bnorm, zorder=5)
 #hcb = plt.colorbar(CS, orientation='horizontal', pad=0.17, fraction=0.05, aspect=26)
 #hcb.set_label('$E_{xz}$, $E_{yz}$', fontsize=FSAX)
@@ -234,7 +223,7 @@ ax.clabel(CS, CS.levels, inline=True, fmt=r'$E_{zz}=%.1f$', fontsize=FS, manual=
 
 ### Misc
 
-sfsp.plot_nlm_cases(ax, FSANNO, dx0_unidir=-0.06, dy0=0.06, isolbl_above=False, show_circle=False, c_planar=sfplt.c_vdgray, c_unidir=sfplt.c_vdgray, c_iso=sfplt.c_vdgray)
+sp.plot_endmembers(ax, FSANNO, dx0_pole=-0.00, dy0=0.06, isolbl_above=False, show_circle=False, c_planar=sfplt.c_vdgray, c_pole=sfplt.c_vdgray, c_iso=sfplt.c_vdgray)
 
 sfplt.panellabel(ax, 2, r'$E_{ca}^\prime,\, \alpha = %i,\, %.3f$'%(Eij_grain[1],alpha), frameon=True, pad=0.4, fontsize=FS)
 
@@ -251,12 +240,12 @@ sfplt.panellabel(ax, 2, r'\textbf{b}', frameon=False, bbox=(-0.13,1.12), fontsiz
 kwargs = dict(lw=1.75, c=c_L10, zorder=10) 
 kwargs_mrk = dict(marker='o', ms=7.5, ls='none', zorder=20, c=c_L10)
 
-n00, n20, n40 = nlm_uc[:,0], nlm_uc[:,sf.I20], nlm_uc[:,sf.I40]
+n00, n20, n40 = nlm_uc[:,0], nlm_uc[:,sfconst.I20], nlm_uc[:,sfconst.I40]
 nhat20, nhat40 = np.divide(n20,n00), np.divide(n40,n00)
 ax.plot(nhat20, nhat40, '-', label='Uniaxial compression'%(), **kwargs)
 ax.plot(nhat20[-1], nhat40[-1], **kwargs_mrk)
 
-n00, n20, n40 = nlm_ue[:,0], nlm_ue[:,sf.I20], nlm_ue[:,sf.I40]
+n00, n20, n40 = nlm_ue[:,0], nlm_ue[:,sfconst.I20], nlm_ue[:,sfconst.I40]
 nhat20, nhat40 = np.divide(n20,n00), np.divide(n40,n00)
 ax.plot(nhat20, nhat40, '--', label='Uniaxial extension'%(), **kwargs)
 ax.plot(nhat20[-1], nhat40[-1], **kwargs_mrk)

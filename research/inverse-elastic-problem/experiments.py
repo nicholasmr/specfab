@@ -14,8 +14,7 @@ from scipy.optimize import minimize
 from Cij import * # elastic constants
 from inverseproblem import get_vi_map, f_J, cart2sph_wrap
 
-from specfabpy import specfab as sf 
-from specfabpy import discrete as sfdsc 
+from specfabpy import utils, constants, state
 
 class Lutz_etal_2022:
 
@@ -24,7 +23,7 @@ class Lutz_etal_2022:
    
     def __init__(self, rho=917, verbose=False):
         
-        self.lm, self.nlm_len = sf.init(4) # L=4 suffices here
+        self.lm, self.nlm_len = state.get_lm(4) # L=4 suffices here
        
         # Used for optimization problem in order to find ODF orientation relative to phase-velocity measurement frame
         self.rho   = rho # Mass density
@@ -77,7 +76,7 @@ class Lutz_etal_2022:
         
         def J_phi(deltaphi, *args):
             theta,phi, nlm_obs, g,rho,alpha,beta = args
-            (vP,vS1,vS2) = get_vi_map(sf.rotate_nlm(nlm_obs, 0,deltaphi), alpha, g,rho, theta, phi)
+            (vP,vS1,vS2) = get_vi_map(state.rotate_nlm(nlm_obs, 0,deltaphi), alpha, g,rho, theta, phi)
             return f_J((vP-vP_obs, vS1-vS1_obs, vS2-vS2_obs), beta, len(phi)) 
         
         (nlm_obs, qlat,qlon) = self.get_nlm_raw(exprnum, weighted=weighted, deltaphi=0) # unrotated ODF 
@@ -116,10 +115,10 @@ class Lutz_etal_2022:
 
         # Construct a^4 and derive nlm using specfab        
         nlm = np.zeros((self.nlm_len), dtype=np.complex128) # psi expansion coefficients, n_l^m (psi_l^m in paper)
-        caxes = sfdsc.sph2cart(qcolat,qlon)
+        caxes = utils.sph2cart(qcolat,qlon)
         if weighted: a4 = np.array([ area[ii]*np.einsum('i,j,k,l',c,c,c,c) for ii,c in enumerate(caxes)]).sum(axis=0)
         else:        a4 = np.array([          np.einsum('i,j,k,l',c,c,c,c) for ii,c in enumerate(caxes)]).mean(axis=0)
-        nlm[:sf.L4len] = sf.a4_to_nlm(a4)
+        nlm[:constants.L4len] = state.a4_to_nlm(a4)
         
         return (nlm, qlat,qlon)
     

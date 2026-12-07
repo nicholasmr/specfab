@@ -1,5 +1,4 @@
-#!/usr/bin/python3
-# Nicholas Rathmann <rathmann@nbi.ku.dk>, 2024-
+# N. M. Rathmann <rathmann@nbi.ku.dk>, 2024-
 
 """
 Steady SSA CPO solver for ice
@@ -9,10 +8,10 @@ import os, sys, copy, code # code.interact(local=locals())
 import numpy as np
 from scipy.spatial.transform import Rotation as R
 import xarray, pickle, pyproj # pyproj needed!
-from tabulate import tabulate
+from tabulate import tabulate, SEPARATING_LINE
 
-#from dolfin import *
-from .ice import * # IceFabric
+from .. import state, reducedrep
+from .ice import *
 
 import matplotlib.tri as tri
 import matplotlib.pyplot as plt
@@ -26,12 +25,8 @@ class steadyCPO():
     uxname, uyname = 'VX', 'VY'
     xuname, yuname = 'x', 'y'
 
-    CAFFE_params = (0.1, 10) # Emin, Emax of CAFFE
-
     ms2myr = 3.17098e+8 # m/s to m/yr
     m2km = 1e-3 # m to km
-
-    modelplane = 'xz' # xz is much faster than xy (renders state vector real-valued)
 
     bc_isotropic  = 0
     bc_zsinglemax = 1
@@ -228,15 +223,35 @@ class steadyCPO():
 
     def solve(self, problem, numerics, **kwargs):
     
-        isDDRX = len(np.shape(problem['T']))>0
-        print(tabulate([['PROBLEM', 'LROT+ADVEC' if not isDDRX else 'LROT+DDRX+ADVEC'], 
-                        ['T',          ','.join(['%.1f'%(_) for _ in problem['T']]) if isDDRX else 'None'], 
-                        ['A,Q (DDRX)', ','.join(['%.2e'%(_) for _ in problem['AQ_DDRX']]) if 'AQ_DDRX' in problem.keys() else 'None'], 
-                        ['L',          numerics['L']], 
-                        ['nu_orimul',  '%.2e'%(numerics['nu_orimul'])], 
-                        ['nu_real',    '%.2e'%(numerics['nu_real'])], 
-                        ['nu_realmul', '1' if not isDDRX else ','.join(['%.1f'%(_) for _ in numerics['nu_realmul']])], 
-                        ['modelplane', self.modelplane], 
+        ### Set default values if not passed
+
+        numerics.setdefault("modelplane",    'xz')         
+        numerics.setdefault("realreg_type",  'uniform') 
+        numerics.setdefault("realreg_nu",     1e-3)
+        numerics.setdefault("realreg_nu_mul", 1) # deprecated, just multiply pased "realreg_nu" by desired amount
+        numerics.setdefault("orireg_nu_mul",  1)
+        numerics.setdefault("orireg_alt",     None)
+        numerics.setdefault("pcont",          3) 
+        
+        problem.setdefault("T",       None) 
+        problem.setdefault("AQ_DDRX", None) 
+        problem.setdefault("AQ_CDRX", None)
+            
+        isNLIN = (problem['T'] is not None) and (problem['AQ_DDRX'] is not None) and (numerics['pcont'] is not None)
+        
+        print(tabulate([['Processes',    'LROT+ADVEC' if not isNLIN else 'LROT+DDRX+ADVEC'], 
+                        ['T (temp.)',    problem['T'] if problem['T'] is not None else '---'], 
+                        ['A,Q (DDRX)',   ','.join(['%.2e'%(_) for _ in problem['AQ_DDRX']]) if problem['AQ_DDRX'] is not None else '---'], 
+                        ['A,Q (CDRX)',   ','.join(['%.2e'%(_) for _ in problem['AQ_CDRX']]) if problem['AQ_CDRX'] is not None else '---'], 
+                        SEPARATING_LINE,
+                        ['Model plane',    numerics['modelplane']],
+                        ['L',              numerics['L']],
+                        ['orireg_nu_mul',  '%.2f'%(numerics['orireg_nu_mul'])], 
+                        ['orireg_nu_alt',  numerics['orireg_alt'] if numerics['orireg_alt'] is not None else '---'], 
+                        ['realreg_type',   '%s'%(numerics['realreg_type'])], 
+                        ['realreg_nu',     '%.1e'%(numerics['realreg_nu'])], 
+#                        ['realreg_nu_mul', '%.1f'%(numerics['realreg_nu_mul'])], 
+                        ['pcont',          numerics['pcont'] if isNLIN else '---'], 
                         ], headers=['Parameter', 'Value'], tablefmt="rst"))
     
         ### Mesh
@@ -248,29 +263,26 @@ class steadyCPO():
         
         ### Initialize solver class
         
-        fab = IceFabric(mesh, boundaries, numerics['L'], nu_realspace=numerics['nu_real'], nu_multiplier=numerics['nu_orimul'], \
-                            modelplane=self.modelplane, CAFFE_params=self.CAFFE_params, **kwargs)
+        self.fab = IceFabric(mesh, boundaries, **numerics)
         
-        ### Boundary conditions  
-        
-        nlm_list = [ [1/np.sqrt(4*np.pi)] + [0]*(fab.nlm_len_full-1), fab.sf.nlm_ideal([0,1,0], 0, numerics['L'])] # isotropic or z-SMAX (note y is vertical since modelplane is xz)
-        bc_vals  = [np.real(fab.sf.nlm_to_rnlm(nlm_list[bc[1]], fab.nlm_len)) for bc in problem['bcs']]
+        nlm_list = [ [1/np.sqrt(4*np.pi)] + [0]*(self.fab.nlm_len-1), state.nlm_ideal([0,1,0], 0, numerics['L'])] # isotropic or z-SMAX (note y is vertical since modelplane is xz)
+        bc_vals  = [np.real(reducedrep.nlm_to_rnlm(nlm_list[bc[1]], self.fab.rnlm_len)) for bc in problem['bcs']]
         bc_ids   = [bc[0] for bc in problem['bcs']]
-        fab.set_BCs(bc_vals, [0*val for val in bc_vals], bc_ids, domain=boundaries) # (real, imag) parts on bc_ids
+        self.fab.set_BCs(bc_vals, [0*val for val in bc_vals], bc_ids, domain=boundaries) # (real, imag) parts on bc_ids
             
         ### Solve steady SSA problem
-        
-        if not isDDRX: Gamma0 = None
-        else:          Gamma0 = [fab.Gamma0(u, _+273.15, *problem['AQ_DDRX']) for _ in problem['T']] # list of DDRX rate factors used to gradually approach solution 
 
-        S = sym(grad(u)) # approximation strain rate tensor (D) as coaxial to stress tensor (S)
-        fab.solvesteady(u, S, iota=+1, Gamma0=Gamma0, nu_realspacemul=numerics['nu_realmul'], LROT_guess=True)
+        S = sym(grad(u)) # approximation strain rate tensor (D) as coaxial to stress tensor (S)        
+        Gamma0  = self.fab.Arrhenius(u, problem['T']+273.15, *problem['AQ_DDRX']) if (problem['AQ_DDRX'] is not None) else None
+        Lambda0 = self.fab.Arrhenius(u, problem['T']+273.15, *problem['AQ_CDRX']) if (problem['AQ_CDRX'] is not None) else None
+        self.fab.solvesteady(u, S, iota=1, Gamma0=Gamma0, Lambda0=Lambda0, \
+            pcont=numerics['pcont'], realreg_nu_mul=numerics['realreg_nu_mul'], LROT_guess=True)
         
         ### Calculate fabric-derived quantities
         
-        mi, lami = fab.eigenframe(*coords) # sorted such that last entry is the out-out-model-plane eigenpair
-        E = fab.get_E_CAFFE(u).compute_vertex_values(mesh)    
-        E[np.isnan(E)] = 1 # not sure why a few values sometimes are nan
+        mi, lami = self.fab.eigenframe(to_numpy=True) # sorted such that last entry is the out-out-model-plane eigenpair
+        E = self.fab.E_CAFFE(u, to_numpy=True)    
+        #E[np.isnan(E)] = 1 # correct values if erroneously nan
             
         ### Save numpy solution
 
@@ -285,7 +297,7 @@ class steadyCPO():
         fout = '%s-sol-%s.h5'%(self.exname, problem['name'])
         print('*** Saving FEM solution to %s'%(fout))
         f = HDF5File(MPI.comm_world, fout, "w")
-        f.write(fab.s,"/s")
+        f.write(self.fab.s,"/s")
         f.close()
         
     def npsolution(self, probname):
@@ -297,7 +309,7 @@ class steadyCPO():
     def femsolution(self, probname, L, mesh=None, boundaries=None):
         
         if mesh is None: mesh, boundaries, *_ = self.get_mesh()
-        self.fab = IceFabric(mesh, boundaries, L)
+        self.fab = IceFabric(mesh, boundaries, L=L)
         s = Function(self.fab.S)
         fout = '%s-sol-%s.h5'%(self.exname, probname)
         f = HDF5File(MPI.comm_world,fout,"r")
@@ -425,7 +437,7 @@ class steadyCPO():
                         kw_tcf=dict(cmap='Blues', levels=np.arange(0, 0.8+.01, 0.1), extend='max'), \
                         quiver=False, quiverkey=(0.1, 0.05, 3, r'${\bf m}_1$') ): 
 
-        dlam = abs(self.lami[:,0] - self.lami[:,1]) # eigenvalues 1 and 2 are the largest and smallest in-model-plane eigenvalues
+        dlam = abs(self.lami[0] - self.lami[1]) # eigenvalues 1 and 2 are the largest and smallest in-model-plane eigenvalues
         returnme = self.plot_generic(ax, dlam, kw_tcf=kw_tcf, kw_cb=kw_cb, kw_cax=kw_cax)
 
         # Quiver principal horizontal eigenvector?
@@ -447,7 +459,7 @@ class steadyCPO():
     def plot_lamz(self, ax, kw_cb=dict(label=r'$\lambda_z$'), kw_cax=dict(), \
                         kw_tcf=dict(cmap='RdPu', levels=np.arange(0, 0.8+.01, 0.1), extend='max')): 
                         
-        return self.plot_generic(ax, self.lami[:,2], kw_tcf=kw_tcf, kw_cb=kw_cb, kw_cax=kw_cax) # eigenvalue 3 is the out-of-model-plane (z) eigenvalue
+        return self.plot_generic(ax, self.lami[2], kw_tcf=kw_tcf, kw_cb=kw_cb, kw_cax=kw_cax) # eigenvalue 3 is the out-of-model-plane (z) eigenvalue
 
     def plot_E_CAFFE(self, ax, kw_cb=dict(label=r'$E$'), kw_cax=dict(), \
                             kw_tcf=dict(cmap='PuOr_r', levels=np.logspace(-1, 1, 17), norm='log', extend='both')): 
@@ -460,9 +472,8 @@ class steadyCPO():
         mesh, boundaries, Q,Q2,V, coords,cells = self.get_mesh()
         u, *_ = self.feminputs(Q=Q, Q2=Q2, V=V)
         u.set_allow_extrapolation(True)
-        shearfrac_df, *_ = self.fab.enhancementfactor.shearfrac_SSA(u)
-        self.shearfrac   = shearfrac_df.compute_vertex_values(mesh)
-        return self.plot_generic(ax, self.shearfrac, kw_tcf=kw_tcf, kw_cb=kw_cb, kw_cax=kw_cax)
+        self.shearfrac_np, *_ = self.fab.shearfrac_SSA(u)
+        return self.plot_generic(ax, self.shearfrac_np, kw_tcf=kw_tcf, kw_cb=kw_cb, kw_cax=kw_cax)
     
     def plot_chi(self, ax, kw_cb=dict(label=r'{\fontsize{10}{10}\selectfont $\leftarrow$ incompatible} \;\; $\chi$\;\; {\fontsize{10}{10}\selectfont compatible $\rightarrow$}'), kw_cax=dict(), \
                             kw_tcf=dict(cmap='PiYG', levels=np.arange(0,1+.01,0.1), extend='neither')): 
@@ -470,9 +481,8 @@ class steadyCPO():
         mesh, boundaries, Q,Q2,V, coords,cells = self.get_mesh()
         u, *_ = self.feminputs(Q=Q, Q2=Q2, V=V)
         u.set_allow_extrapolation(True)
-        chi_df   = self.fab.enhancementfactor.chi(u, self.fab.s)
-        self.chi = chi_df.compute_vertex_values(mesh)
-        return self.plot_generic(ax, self.chi, kw_tcf=kw_tcf, kw_cb=kw_cb, kw_cax=kw_cax)
+        self.chi_np   = self.fab.chi(u, self.fab.s)
+        return self.plot_generic(ax, self.chi_np, kw_tcf=kw_tcf, kw_cb=kw_cb, kw_cax=kw_cax)
         
     def newfig(self, figsize=(5,5)):
     

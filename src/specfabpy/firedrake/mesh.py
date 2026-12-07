@@ -1,6 +1,10 @@
 #!/usr/bin/python3
 # Nicholas Rathmann, 2025-
 
+"""
+*** NOT IN WORKING STATE -- NEEDS TO BE UPDATED TO NEW SPECFAB API ***
+"""
+
 import firedrake as fd
 import numpy as np
 from scipy import interpolate

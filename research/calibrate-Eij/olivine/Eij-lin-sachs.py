@@ -1,7 +1,6 @@
-# N. M. Rathmann <rathmann@nbi.ku.dk>, 2023-2024
+# N. M. Rathmann <rathmann@nbi.ku.dk>, 2023-
 
 import sys, os, copy, code # code.interact(local=locals())
-
 import numpy as np
 import scipy.special as sp
 import pandas as pd
@@ -11,16 +10,16 @@ OLIDATAPATH = '../../state-space/olivine'
 sys.path.insert(0, OLIDATAPATH)
 from experiments import * # experiment definitions (data structures for experiment files, etc.)
 
-from specfabpy import specfab as sf
-from specfabpy import integrator as sfint
-from specfabpy import discrete as sfdsc
-from specfabpy import common as sfcom
-from specfabpy import constants as sfconst
+from specfabpy.integrate import lagrangianparcel
+from specfabpy import state, utils, parameters, viscoplastic, kinematics, dynamics
 from specfabpy import plotting as sfplt
 FS = sfplt.setfont_tex(fontsize=12)
 FSSMALL = FS
 
 import cartopy.crs as ccrs
+import matplotlib.pyplot as plt
+import matplotlib.ticker as mticker
+import matplotlib.gridspec as gridspec
 
 ### Flags
 
@@ -63,8 +62,8 @@ for T_EXP in (T_EXP_UC, T_EXP_SS):
         expr = expr_DREX_uc # for DDM init state
             
     def strainax(F):
-        if T_EXP==T_EXP_SS: return [ 2*sf.F_to_strain(F[tt,:,:])[0,2] for tt in range(F.shape[0]) ] # https://www.continuummechanics.org/strain.html
-        if T_EXP==T_EXP_UC: return [ sf.F_to_strain(F[ii,:,:])[2,2] for ii in range(F.shape[0]) ]
+        if T_EXP==T_EXP_SS: return [ 2*kinematics.F_to_strain(F[tt,:,:])[0,2] for tt in range(F.shape[0]) ] # https://www.continuummechanics.org/strain.html
+        if T_EXP==T_EXP_UC: return [ kinematics.F_to_strain(F[ii,:,:])[2,2] for ii in range(F.shape[0]) ]
         
     #----------------------
     # CPO evolution
@@ -72,17 +71,17 @@ for T_EXP in (T_EXP_UC, T_EXP_SS):
 
     ### SDM
 
-    lm, nlm_len = sf.init(L)
+    lm, nlm_len = state.get_lm(L)
     blm = np.zeros((Nt+1,nlm_len), dtype=np.complex64) 
     nlm = np.zeros((Nt+1,nlm_len), dtype=np.complex64) 
 
     # Slip plane normal distribution
-    kwargs_LROT = dict(iota=+1, Gamma0=None, nu=1)
-    nlm[:,:], F, time, ugrad = sfint.lagrangianparcel(sf, DK, strain_target, Nt=Nt, **kwargs_LROT)
+    kwargs_LROT = dict(iota=+1, Gamma0=None, nu_mul=1)
+    nlm[:,:], F, time, ugrad = lagrangianparcel(DK, strain_target, L, Nt=Nt, **kwargs_LROT)
 
     # Slip direction distribution
-    kwargs_LROT = dict(iota=-1, Gamma0=None, nu=1)
-    blm[:,:], F, time, ugrad = sfint.lagrangianparcel(sf, DK, strain_target, Nt=Nt, **kwargs_LROT)
+    kwargs_LROT = dict(iota=-1, Gamma0=None, nu_mul=1)
+    blm[:,:], F, time, ugrad = lagrangianparcel(DK, strain_target, L, Nt=Nt, **kwargs_LROT)
 
     ### DDM
                 
@@ -106,34 +105,30 @@ for T_EXP in (T_EXP_UC, T_EXP_SS):
     dt = dt = time[1]-time[0]
     
     if ENABLE_DDM:
-        bi = sf.ri_LROT(b0, dt, N, eps,omg, -1) # time, grain no., xyz
-        ni = sf.ri_LROT(n0, dt, N, eps,omg, +1)
+        bi = dynamics.ri_LROT(b0, dt, N, eps,omg, -1) # time, grain no., xyz
+        ni = dynamics.ri_LROT(n0, dt, N, eps,omg, +1)
         vi = np.array([np.cross(bi[nn,:,:], ni[nn,:,:]) for nn in range(N)])
 
     #----------------------
     # Determine eigenenhancements etc.
     #----------------------
 
-    grain_params = sfconst.olivine['viscoplastic']['linear'] # Optimal n'=1 Sachs grain parameters
+    grain_params = parameters.olivine['viscoplastic']['LS'] # Optimal n'=1 Sachs grain parameters
     print('Grain params: ', grain_params)
 
-    ei, lami = sfcom.eigenframe(nlm, modelplane='xz')
+    ei, lami = state.nlm_to_eig_arr(nlm, 'xz')
     e1,e2,e3 = ei[:,0], ei[:,1], ei[:,2] # nn, i, xyz
-    Eij   = sf.Eij_orthotropic_arr(nlm,blm,0*nlm, e1,e2,e3, *grain_params)
+    Eij = viscoplastic.Ei_ortho_arr(nlm,blm,0*nlm, e1,e2,e3, *grain_params)
 
-    x1,x2,x3 = sfcom.xi_tile(N)
-    Exixj = sf.Eij_orthotropic_arr(nlm,blm,0*nlm, x1,x2,x3, *grain_params)
+    x1,x2,x3 = utils.xi_tile(N)
+    Exixj = viscoplastic.Ei_ortho_arr(nlm,blm,0*nlm, x1,x2,x3, *grain_params)
     
     if ENABLE_DDM:
-        Eij_dsc = sf.Eij_orthotropic_discrete_arr(bi,ni,vi, e1,e2,e3, *grain_params)
+        Eij_dsc = viscoplastic.Ei_ortho_discrete_arr(bi,ni,vi, e1,e2,e3, *grain_params)
 
     #----------------------
     # Plot
     #----------------------
-
-    import matplotlib.pyplot as plt
-    import matplotlib.ticker as mticker
-    import matplotlib.gridspec as gridspec
 
     geo, prj = sfplt.getprojection(rotation=50+180, inclination=50)
     ODF_tsteps = np.array([np.argmin(np.abs(F[:,i,j]-thres)) for thres in ODF_strains])
@@ -235,8 +230,8 @@ for T_EXP in (T_EXP_UC, T_EXP_SS):
         axn.set_global()
         
         if ENABLE_DDM and ii==1:
-            n_lat, n_colat, n_lon = sfdsc.cart2sph(ni[nn,:,:], deg=True)
-            b_lat, b_colat, b_lon = sfdsc.cart2sph(bi[nn,:,:], deg=True)
+            n_lat, n_colat, n_lon = utils.cart2sph(ni[nn,:,:], deg=True)
+            b_lat, b_colat, b_lon = utils.cart2sph(bi[nn,:,:], deg=True)
             kwargs = dict(marker='o', s=0.6, linewidths=0.17, transform=geo, zorder=3)
             axn.scatter(n_lon, n_lat, c=sfplt.c_blue, edgecolors=sfplt.c_blue, facecolors=sfplt.c_blue, **kwargs)  
             axb.scatter(b_lon, b_lat, c=sfplt.c_red,  edgecolors=sfplt.c_red,  facecolors=sfplt.c_red,  **kwargs) 

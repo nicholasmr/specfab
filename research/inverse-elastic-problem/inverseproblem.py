@@ -1,4 +1,4 @@
-# Nicholas M. Rathmann <rathmann@nbi.ku.dk>, 2022
+# N. M. Rathmann <rathmann@nbi.ku.dk>, 2022-
 
 """
 Inversion class that can
@@ -12,8 +12,7 @@ import numpy as np
 import numpy.linalg as linalg
 from scipy.optimize import minimize
 
-from specfabpy import specfab as sf 
-from specfabpy import discrete as sfdsc 
+from specfabpy import utils, state, moments, waveprop
 
 """
 Inverse problem class
@@ -42,7 +41,7 @@ class InverseProblem:
    
     def __init__(self, rho=917, gtol0=1e-3, verbose=False):
         
-        self.lm, self.nlm_len = sf.init(4) # L=4 suffices here
+        self.lm, self.nlm_len = state.get_lm(4) # L=4 suffices here
         self.rho = rho # Mass density
 
         ### Inversion numerics
@@ -90,8 +89,8 @@ class InverseProblem:
             J_V = f_J(misfit_vector, beta, len(phi))
                         
             ## Inequality constraints added with slack variables
-            lam1 = np.amin(linalg.eigvals(sf.a2(nlm))) # smallest <c^2> eigenvalue
-            _,_,_,_,_,_, Lami = sf.a4_eigentensors(nlm)
+            lam1 = np.amin(linalg.eigvals(moments.a2(nlm))) # smallest <c^2> eigenvalue
+            _,_,_,_,_,_, Lami = state.a4_eigentensors(nlm)
             Lam1 = np.amin(Lami) # smallest <c^4> eigenvalue 
             J_s = -eta[0]*(lam1-s1**2) - eta[1]*(Lam1-s2**2)
             
@@ -121,7 +120,7 @@ lm_L4 = np.array([(0,0), (2,-2),(2,-1),(2,0),(2,1),(2,2), (4,-4),(4,-3),(4,-2),(
 
 def get_vi_map(nlm, alpha, lame_grain, rho, theta, phi):
     # specfabpy wrapper
-    vi = sf.Vi_elastic_tranisotropic(nlm, alpha, lame_grain, rho, theta,phi)
+    vi = waveprop.Vi_elastic_tiso(nlm, alpha, lame_grain, rho, theta,phi)
     vS1_true, vS2_true, vP_true = vi[0,:], vi[1,:], vi[2,:]
     return np.array([vP_true, vS1_true, vS2_true])
 
@@ -135,7 +134,7 @@ def get_dvi(vi):
     
 def cart2sph_wrap(v, deg=False, **kwargs):
     v = np.array(v)
-    lat, colat, phi = sfdsc.cart2sph(v, **kwargs)
+    lat, colat, phi = utils.cart2sph(v, **kwargs)
     if len(v.shape) > 1:
         phi[phi<0] += 360 if deg else 2*np.pi
     else:

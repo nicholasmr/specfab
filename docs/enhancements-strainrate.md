@@ -1,4 +1,79 @@
-# Strain rate enhancement
+# Isotropic strain-rate enhancement
+
+A popular approach for approximating the effect of CPO development on polycrystal viscosity is by parameterizing it in terms of the average resolved shear stress (RSS) on the easy slip system of grains. That is, by parameterizing it in terms of the average Schmid factor contracted with the imposed stress, often simplified by taking the stress to be homogeneous over the polycrystal. The forward power-law rheology is then 
+
+$$
+\begin{align}
+{\dot{\boldsymbol\epsilon}} = \eta^{-1} {\boldsymbol\tau}
+,\qquad
+\eta^{-1} =  E(\langle \tau_{\rm RSS}^k \rangle) A \left(\frac{{\boldsymbol\tau}:{\boldsymbol\tau}}{2}\right)^{(n-1)/2} 
+,
+\end{align}
+$$
+where $E$ is the CPO-induced enhancement of the isotropic flow-rate factor $A$, and $\langle \tau_{\rm RSS}^k \rangle$ is the RSS to the $k$-th power, averaged over the polycrystal.
+
+### CAFFE method
+
+The *CAFFE* method for glacier ice (Placidi et al., 2010) proposes a simple functional relationship between $E$ and the average RSS squared (i.e., $k=2$), normalized by the RSS squared of isotropic ice, referred to as the average grain deformability:
+
+$$
+\langle D \rangle = \frac{\langle \tau^2_\mathrm{RSS} \rangle }{\langle \tau^2_\mathrm{RSS} \rangle_\mathrm{iso}} = \frac{({\boldsymbol\tau}\cdot{\boldsymbol\tau}):{\bf n}^2 - {\boldsymbol\tau}:{\bf n}^4:{\boldsymbol\tau}}{{\boldsymbol\tau}:{\boldsymbol\tau}/5},
+$$
+
+where ${\bf n}$ is an arbitrary slip-plane normal ($c$-axis for ice). For isotropic ice ${\langle D \rangle}=1$, whereas ${\langle D \rangle}=0$ and ${\langle D \rangle}=5/2$ for compression and shear of a perfect pole (unidirectional) CPO, respectively. 
+
+The *CAFFE* method recognizes that other (harder) slip systems must accommodate bulk deformation when grains orientations are unfavorable for deformation by easy glide (i.e., the strain-rate is never zero, albeit it can be very small). Further, it notes that the deformability tends asymptotically to ${\langle D \rangle}=5/2$ under stress homogenization for a unidirectional CPO perfectly aligned with the bulk shear plane. Both are resolved by writing $E$ as a semi-emperical function of the average deformability:
+
+$$
+E({\langle D \rangle}) 
+= 
+\begin{cases}
+a_0{\langle D \rangle}^{\gamma} + b_0 &\text{for}\quad 0 \leq {\langle D \rangle} \leq 1
+\\
+a_1{\langle D \rangle}^2 + b_1 &\text{for}\quad 1 < {\langle D \rangle} \leq 5/2
+\end{cases}
+,
+\label{eqn:E_CAFFE}
+$$
+
+where $a_i$, $b_i$, and $\gamma$ are free parameters that must be chosen such that 
+
+$$
+E(0) = E_{\rm min} ,\quad E(1) = 1 ,\quad E(5/2) = E_{\rm max}.
+$$
+
+Here, $E_{\rm min}$ is the minimum enhancement possible when compressing a single-maximum CPO, and $E_{\rm max}$ is the maximum enhancement possible for a single-maximum CPO favorably aligned for shear. Solving for the parameters, gives
+
+$$
+\begin{align}
+E({\langle D \rangle}) 
+= 
+\begin{cases}
+(1-E_{\rm min}){\langle D \rangle}^{\gamma} + E_{\rm min} &\text{for}\quad 0 \leq {\langle D \rangle} \leq 1
+\\
+\dfrac{(E_{\rm max}-1){\langle D \rangle}^2 + (5/2)^2-E_{\rm max}}{(5/2)^2-1} &\text{for}\quad 1 < {\langle D \rangle} \leq 5/2
+\end{cases}
+,
+\end{align}
+$$
+
+where the exponent that fulfils $C^1$ continuity at ${\langle D \rangle}=1$ is 
+
+$$
+\begin{align}
+\gamma = -\frac{8}{21} \frac{E_{\rm max}-1}{E_{\rm min}-1} . 
+\end{align}
+$$
+
+The CAFFE method thus semi-emperically rescales the average basal RSS so that both very soft and hard mechanical behaviour can be modelled, depending on loading direction. In this sense, the CAFFE method give rise to a genuinely anisotropic constitutive relation despite the asserted collinearity of ${\dot{\boldsymbol\epsilon}}$ and ${\boldsymbol\tau}$, since the viscosity depends on the orientation of the CPO relative to the stress. 
+Notice that because $\langle D \rangle$ depends only on the second- and fourth-order orientation tensors, $\langle {\bf c}^2 \rangle$ and $\langle {\bf c}^4 \rangle$, it is limited how much information about $c$-axis clustering is needed to determine the effect of CPO on viscosity.  
+
+
+In the case of glacier ice with a strongly-developed single maximum, the anisotropic strain-rate enhancements have been measured in lab tests of compression ($E_{\rm min}=E_{zz}$) and shear ($E_{\rm max}=E_{xz}$) along the preferred direction, suggesting $E_{\rm min}\simeq 0.1$ to $0.01$ and $E_{\rm max}\simeq 10$.
+
+![](https://raw.githubusercontent.com/nicholasmr/specfab/main/images/tranisotropic/deck-of-cards/ice-cards-VA.png){: style="width:300px"}
+
+# Anisotropic strain-rate enhancement
 
 Given a bulk anisotropic rheology ${\dot{\boldsymbol\epsilon}}(\boldsymbol\tau)$, where ${\dot{\boldsymbol\epsilon}}$ and ${\boldsymbol\tau}$ are the 
 bulk strain-rate and deviatoric stress tensors, respectively, 
@@ -35,23 +110,15 @@ In this way:
 
 To be clear, $E_{ij}>1$ implies the material response is *softened* due to fabric (compared to an isotropic CPO), whereas $E_{ij}<1$ implies *hardening*.
 
-!!! note "Example: Glacier ice"
+In practice, *specfab* tracks only the Voigt vector of $E_{ij}$ (since it is symmetric), defined as:
 
-    In the case of glacier ice with a strongly-developed preferred $c$-axis direction (*single maximum*; left figure below), $E_{ij}$ have been measured in lab tests of compression and shear along the preferred direction (right figure below): 
+$$
+E_i \equiv (E_{11},E_{22},E_{33},E_{23},E_{13},E_{12})
+\qquad\text{for}\qquad i = 1,2,\cdots,6
+.
+$$
 
-    /// html | div[style='float: left; width: 50%;']
-    <br>
-    ![](https://raw.githubusercontent.com/nicholasmr/specfab/main/images/tranisotropic/deck-of-cards/ice-cards-2.png){: style="width:370px"}
-    ///
-
-    /// html | div[style='float: right; width: 44%;']
-    ![](https://raw.githubusercontent.com/nicholasmr/specfab/main/images/tranisotropic/deck-of-cards/ice-cards-VA.png){: style="width:350px"}
-    ///
-
-    /// html | div[style='clear: both;']
-    ///
-
-## Eigenenhancements
+### Eigenenhancements
 
 *Eigenenhancements* are defined as the enhancement factors with respect to the symmetry axes ${\bf m}_i$ of the CPO: 
 
@@ -63,9 +130,7 @@ These are the enhancements factors needed to specify the viscous anisotropy in [
 | :-: | :-: |
 | ![](https://raw.githubusercontent.com/nicholasmr/specfab/main/images/material-symmetries/icesym-traniso-viscous.png){: style="width:320px"} | ![](https://raw.githubusercontent.com/nicholasmr/specfab/main/images/material-symmetries/icesym-ortho-viscous.png){: style="width:340px"} |
 
-## Grain homogenization 
-
-### Taylor&mdash;Sachs
+### Homogenization 
 
 Calculating $E_{ij}$ using (1) for a given CPO requires an *effective* rheology that takes the microstructure into account.
 
@@ -125,6 +190,3 @@ where $\alpha\in[0;1]$ is a free parameter.
 !!! warning "Grain parameters"
     The grain viscous parameters used for homogenization should be understood as the *effective* values needed to reproduce deformation experiments on polycrystals; they are not the values derived from experiments on single crystals.
 
-### Azuma&mdash;Placidi
-
-🚧 *Not yet documented.*

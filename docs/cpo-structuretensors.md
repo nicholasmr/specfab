@@ -23,7 +23,7 @@ $$
 
 where $\mathrm{d}\Omega = \sin(\theta) \mathrm{d}\theta \mathrm{d}\phi$ is the infinitesimal solid angle and $\hat{{\bf r}}(\theta,\phi)$ is the radial unit vector.
 
-## Principal frame
+### Principal frame
 
 Since $n(\theta,\phi)$ and $b(\theta,\phi)$ are antipodally symmetric, odd moments (odd $k$) vanish identically. Hence, ${\bf a}^{(2)}(n)$ and  ${\bf a}^{(2)}(b)$ measure the variance of $\bf n$- and $\bf b$-axes, respectively, around the three coordinate axes.
 
@@ -40,9 +40,7 @@ $$
 therefore has a similar interpretation as in PCA:
 the first principal component (eigenvector ${\bf m}_1$) is the direction that maximizes the variance (eigenvalue $\lambda_1$) of the projected data (red curve), the second component is the direction orthogonal to the first component that maximizes the variance of the projected data, and so on with the third component. 
 
-/// html | div[style='width: 100%; text-align: center;']
-![](https://raw.githubusercontent.com/nicholasmr/specfab/refs/heads/main/images/harmonic-expansion/a2.png#center){: style="width:600px"}
-///
+![](snippets/representation/a2-simple.png){: style="width:420px"}
 
 ## Convert to spectral 
 
@@ -74,19 +72,17 @@ The above applies to $b(\theta,\phi)$ as well.
 The following code example shows how to convert between the two CPO representations:
 
 ```python
---8<-- "docs/snippets/convert-representation.py"
+--8<-- "docs/snippets/representation/tensorial-to-spectral.py"
 ```
 
 ## Construct from measurements
 
-The harmonic expansion coefficients of any CPO can be determined from discrete measurements of its crystallographic axes.
-This requires constructing the corresponding structure tensors (of each crystallographic axis), from which the expansion coefficients may be derived.
-
-In the case of glacier ice where ${\bf n} = {\bf c}$, this can be done as follows:
+The harmonic expansion coefficients of any CPO can be determined from discrete measurements of its crystallographic axes. In the case of glacier ice where ${\bf n} = {\bf c}$, this can be done as follows:
 
 ```python
---8<-- "docs/snippets/discrete-to-spectral.py"
+--8<-- "docs/snippets/representation/caxes-to-spectral.py"
 ```
 
-Note that constructing ${\bf a}^{(6)}$ is to be preferred over ${\bf a}^{(4)}$ and ${\bf a}^{(2)}$, since it contains more information on the fine-scale structure of the distribution: ${\bf a}^{(6)}$ encodes information about the expansion coefficients $l\leq 6$, ${\bf a}^{(4)}$ about $l\leq 4$, and ${\bf a}^{(2)}$ about $l\leq 2$. 
+![](snippets/representation/caxes-to-spectral.png){: style="width:300px"}
+
 

@@ -1,11 +1,7 @@
-#!/usr/bin/python3
-# N. M. Rathmann <rathmann@nbi.ku.dk>, 2023
+# N. M. Rathmann <rathmann@nbi.ku.dk>, 2023-
 
 import sys, os, code # code.interact(local=locals())
-
 import numpy as np
-from specfabpy import specfab as sf 
-from specfabpy import discrete as sfdsc
 from specfabpy import plotting as sfplt
 
 sys.path.append('..')

@@ -12,7 +12,6 @@ import matplotlib.gridspec as gridspec
 from experiments import *
 from inverseproblem import lm_L4
 
-from specfabpy import specfab as sf
 from specfabpy import plotting as sfplt
 FS = sfplt.setfont_tex(fontsize=12)
 

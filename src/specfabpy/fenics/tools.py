@@ -7,7 +7,7 @@ import numpy as np
 from scipy.interpolate import RegularGridInterpolator
 from dolfin import *
 
-from .. import constants as sfconst
+from .. import parameters
 
 def velgrid2velfuncspace(xv,yv, ux,uy, V=None, \
                           method='nearest', bounds_error=False, fill_value=None):

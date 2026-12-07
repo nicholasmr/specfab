@@ -1,4 +1,4 @@
-# Nicholas M. Rathmann <rathmann@nbi.ku.dk>, 2022
+# N. M. Rathmann <rathmann@nbi.ku.dk>, 2022-
 
 """
 Main script for producing the plots and tables published in Rathmann et al. (2022), doi:10.1098/rspa.2022.0574  
@@ -15,8 +15,7 @@ from experiments import *    # Routines for handling Lutz et al. (2022) experime
 from inverseproblem import * # Routines for solving inverse problems
 from Cij import *            # Monocrystal/grain elastic parameters
 
-from specfabpy import specfab as sf
-from specfabpy import plotting as sfplt
+from specfabpy import state, moments, plotting as sfplt
 FS = sfplt.setfont_tex(fontsize=12)
 
 import matplotlib.pyplot as plt
@@ -151,8 +150,8 @@ for ii, exprnum in enumerate(EXPERIMENTS):
     print('----------------------')
     names = [r'Observed', r'g_B68', r'g_R22']
     for nn, nlm_ in enumerate((nlm_obs, nlm_B68, nlm_R22)):
-        lami = np.sort(linalg.eigvals(sf.a2(nlm_)))
-        _,_,_,_,_,_, Lami = sf.a4_eigentensors(nlm_)
+        lami = np.sort(linalg.eigvals(moments.a2(nlm_)))
+        _,_,_,_,_,_, Lami = state.a4_eigentensors(nlm_)
         eigvals[:,ii,nn] = np.concatenate((lami,[np.amin(Lami),np.amax(Lami)]))
         if VERBOSE_STATUS: print(r'%8s // a2 eigvals: %.2f, %.2f, %.2f (sum %.2f) // a4 eigvals: %.2f, %.2f, %.2f, %.2f, %.2f, %.2f (sum %.2f)'%(names[nn], lami[0], lami[1], lami[2], lami[0]+lami[1]+lami[2], \
                                                                                                                                                             Lami[0],Lami[1],Lami[2],Lami[3],Lami[4],Lami[5], np.sum(Lami)))

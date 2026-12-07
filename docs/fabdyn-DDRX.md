@@ -51,11 +51,6 @@ In this sense, $1/D$ can be understood as a parameterization of the dislocation 
 
     Since average deformability $\langle D\rangle$ depends on the instantaneous CPO state &mdash; specifically, the [structure tensors](cpo-representation.md) $\langle{\bf c}^2\rangle$ and $\langle{\bf c}^4\rangle$ &mdash; this crystal process is nonlinear (renders a nonlinear matrix problem below).
 
-!!! warning "Limited use"
-
-    Notice that this model is currently only relevant to slip-system normals. 
-    The model is therefore not yet useful for e.g. olivine. 
-
 !!! note "Glacier ice"
 
     The normalized decay&mdash;production rate is shown below for three different stress states in the case of glacier ice where ${\bf n} = {\bf c}$:
@@ -74,11 +69,11 @@ $$
 
 where ${\bf M_{\mathrm{DDRX}}}$ is given analytically in [Rathmann and Lilien (2021)](https://doi.org/10.1017/jog.2021.88).
 
-![](https://raw.githubusercontent.com/nicholasmr/specfab/main/demo/fabric-evolution/animation-DDRX.gif){: style="width:610px"}
+![](snippets/dynamics/fabric-evolution-DDRX.gif){: style="width:580px"}
 
 ### 📝 Code example
 
 ```python
---8<-- "docs/snippets/fabdyn-DDRX.py"
+--8<-- "docs/snippets/dynamics/fabdyn-DDRX.py"
 ```
 

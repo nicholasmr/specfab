@@ -1,4 +1,6 @@
-# The f2py fortran module specfabpy.so provides "specfabpy", which is the interface we actually want to provide the user with.
-# To avoid this double (nested) naming, we import the fortran interface directly to the main namespace.
-from .specfabpy import specfabpy as specfab 
+"""specfabpy: python interface to specfab."""
+
+# one stub per Fortran module in PYMODS
+from . import (constants,irrep,state,moments, kinematics,dynamics, viscoplastic,elastic,waveprop, tensorprod,reducedrep,golf,  
+                parameters, plotting, utils, integrate)
 

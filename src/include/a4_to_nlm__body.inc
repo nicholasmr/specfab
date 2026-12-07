@@ -1,0 +1,17 @@
+nlm(1) = (1d0/2d0)/Sqrt(Pi)
+
+nlm(4) = (1d0/2d0)*(Sqrt(5/Pi) + (-3d0/2d0)*a4Mandel(1,1)*Sqrt(5/Pi) - 3*a4Mandel(1,2)*Sqrt(5/Pi) + (-3d0/2d0)*a4Mandel(1,3)*Sqrt(5/Pi) + (-3d0/2d0)*a4Mandel(2,2)*Sqrt(5/Pi) + (-3d0/2d0)*a4Mandel(2,3)*Sqrt(5/Pi))
+nlm(5) = (1d0/2d0)*((-1d0/2d0)*a4Mandel(1,5)*Sqrt(15/Pi) + (-1d0/2d0)*a4Mandel(2,5)*Sqrt(15/Pi) + (-1d0/2d0)*a4Mandel(3,5)*Sqrt(15/Pi)) + (0,0.5)*Sqrt(15d0)*(((1d0/2d0)*a4Mandel(1,4))/Sqrt(Pi) + ((1d0/2d0)*a4Mandel(2,4))/Sqrt(Pi) + ((1d0/2d0)*a4Mandel(3,4))/Sqrt(Pi))
+nlm(6) = (0,0.5)*((-1d0/2d0)*a4Mandel(1,6)*Sqrt(15/Pi) + (-1d0/2d0)*a4Mandel(2,6)*Sqrt(15/Pi) + (-1d0/2d0)*a4Mandel(3,6)*Sqrt(15/Pi)) + (1d0/4d0)*((Sqrt((15d0/2d0))*a4Mandel(1,1))/Sqrt(Pi) + (Sqrt((15d0/2d0))*a4Mandel(1,3))/Sqrt(Pi) - (Sqrt((15d0/2d0))*a4Mandel(2,2))/Sqrt(Pi) - (Sqrt((15d0/2d0))*a4Mandel(2,3))/Sqrt(Pi))
+nlm(2) = +conjg(nlm(6))
+nlm(3) = -conjg(nlm(5))
+
+nlm(11) = (-3d0/8d0)*(-4/Sqrt(Pi) + ((5d0/2d0)*a4Mandel(1,1))/Sqrt(Pi) + (5*a4Mandel(1,2))/Sqrt(Pi) + (20*a4Mandel(1,3))/Sqrt(Pi) + ((5d0/2d0)*a4Mandel(2,2))/Sqrt(Pi) + (20*a4Mandel(2,3))/Sqrt(Pi))
+nlm(12) = (0,-0.375)*(-2*a4Mandel(3,4)*Sqrt(10/Pi) + (3*Sqrt((5d0/2d0))*a4Mandel(1,4))/Sqrt(Pi) + (3*Sqrt((5d0/2d0))*a4Mandel(2,4))/Sqrt(Pi)) + (3d0/8d0)*(-2*a4Mandel(3,5)*Sqrt(10/Pi) + (3*Sqrt((5d0/2d0))*a4Mandel(1,5))/Sqrt(Pi) + (3*Sqrt((5d0/2d0))*a4Mandel(2,5))/Sqrt(Pi))
+nlm(13) = (0,0.75)*((1d0/2d0)*a4Mandel(1,6)*Sqrt(5/Pi) + (1d0/2d0)*a4Mandel(2,6)*Sqrt(5/Pi) - 3*a4Mandel(3,6)*Sqrt(5/Pi)) + (-3d0/8d0)*(-3*a4Mandel(1,3)*Sqrt(10/Pi) + 3*a4Mandel(2,3)*Sqrt(10/Pi) + (Sqrt((5d0/2d0))*a4Mandel(1,1))/Sqrt(Pi) - (Sqrt((5d0/2d0))*a4Mandel(2,2))/Sqrt(Pi))
+nlm(14) = (0,0.375)*((3*Sqrt((35d0/2d0))*a4Mandel(1,4))/Sqrt(Pi) - (Sqrt((35d0/2d0))*a4Mandel(2,4))/Sqrt(Pi)) + (-3d0/8d0)*((Sqrt((35d0/2d0))*a4Mandel(1,5))/Sqrt(Pi) - (3*Sqrt((35d0/2d0))*a4Mandel(2,5))/Sqrt(Pi))
+nlm(15) = (0,-0.75)*((1d0/2d0)*a4Mandel(1,6)*Sqrt(35/Pi) + (-1d0/2d0)*a4Mandel(2,6)*Sqrt(35/Pi)) + (3d0/16d0)*(-3*a4Mandel(1,2)*Sqrt(70/Pi) + (Sqrt((35d0/2d0))*a4Mandel(1,1))/Sqrt(Pi) + (Sqrt((35d0/2d0))*a4Mandel(2,2))/Sqrt(Pi))
+nlm(7)  = +conjg(nlm(15))
+nlm(8)  = -conjg(nlm(14))
+nlm(9)  = +conjg(nlm(13))
+nlm(10) = -conjg(nlm(12))

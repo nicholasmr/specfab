@@ -1,14 +1,13 @@
-# N. M. Rathmann <rathmann@nbi.ku.dk> 2021-2023
+# N. M. Rathmann <rathmann@nbi.ku.dk>, 2021-
 
-import sys, os, copy, code # code.interact(local=locals())
+#import sys, os, copy, code # code.interact(local=locals())
 
 import numpy as np
 from scipy.spatial.transform import Rotation as R
 import matplotlib.pyplot as plt
 import matplotlib.gridspec as gridspec
 
-from specfabpy import specfab as sf
-from specfabpy import constants as sfconst
+from specfabpy import parameters, viscoplastic, state
 from specfabpy import plotting as sfplt
 FS = sfplt.setfont_tex(fontsize=12)
 FSSMALL = FS-1
@@ -21,15 +20,15 @@ nglen = 3
 nglen2 = 4 # for comparison with the recent popular alternative flow exponent
 Aglen = 3.5e-26 # A(T=-25 deg.)
 
-(Eij_grain, alpha, n_grain) = sfconst.ice['viscoplastic']['linear'] # Optimal n'=1 (lin) grain parameters (Rathmann and Lilien, 2021)
+(Ei_grain, alpha, n_grain) = parameters.ice['viscoplastic']['LTS'] # Optimal n'=1 (lin) grain parameters (Rathmann and Lilien, 2021)
 
 #----------------------
 # Initialize model
 #----------------------
 
-lm, nlm_len = sf.init(4)
+lm, nlm_len = state.get_lm(4)
 m = np.array([0,0,1]) # preferred direction
-nlm = sf.nlm_ideal(m, 0, 4) # delta(r-m)
+nlm = state.nlm_ideal(m, 0, 4) # delta(r-m)
 
 #----------------------
 # Integrate
@@ -39,15 +38,15 @@ angles = np.deg2rad(np.linspace(0,90,50))
 Eang = np.zeros((len(angles), 6))
 
 e1,e2,e3 = np.eye(3)
-Eij = sf.Eij_tranisotropic(nlm, e1,e2,e3, Eij_grain, alpha, n_grain)
-args_rheo = (e1,e2,e3, Eij)
+Ei = viscoplastic.Ei_tiso(nlm, e1,e2,e3, Ei_grain, alpha, n_grain)
+args_rheo = (e1,e2,e3, Ei)
 
 def flowlaw_enhancements(tau, vw, nglen):
 
-    D_G = sf.rheo_fwd_isotropic(         tau, Aglen, nglen)
-    D_R = sf.rheo_fwd_orthotropic(       tau, Aglen, nglen, *args_rheo)
-    D_P = sf.rheo_fwd_orthotropic_Pettit(tau, Aglen, nglen, *args_rheo)
-    D_M = sf.rheo_fwd_orthotropic_Martin(tau, Aglen, nglen, *args_rheo)
+    D_G = viscoplastic.fwdrheo_iso(         tau, Aglen, nglen)
+    D_R = viscoplastic.fwdrheo_ortho(       tau, Aglen, nglen, *args_rheo)
+    D_P = viscoplastic.fwdrheo_ortho_Pettit(tau, Aglen, nglen, *args_rheo)
+    D_M = viscoplastic.fwdrheo_ortho_Martin(tau, Aglen, nglen, *args_rheo)
 
     D_G_vw = np.tensordot(D_G, vw, axes=2)
     Eang = [ np.tensordot(D_, vw, axes=2)/D_G_vw for D_ in (D_R,D_P,D_M) ]

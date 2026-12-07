@@ -1,7 +1,6 @@
-# N. M. Rathmann <rathmann@nbi.ku.dk>, 2022-2024
+# N. M. Rathmann <rathmann@nbi.ku.dk>, 2022-
 
 import copy, sys, code # code.interact(local=locals())
-
 import numpy as np
 import pickle
 
@@ -14,12 +13,8 @@ sys.path.insert(0, '..')
 from localheader import *
 from experiments import * # experiment definitions (data structures for experiment files, etc.)
 
-
-from specfabpy import specfab as sf
-from specfabpy import constants as sfconst
-from specfabpy import integrator as sfint
-from specfabpy import common as sfcom
-from specfabpy import plotting as sfplt
+from specfabpy.integrate import lagrangianparcel
+from specfabpy import state, constants, integrate, plotting as sfplt
 FS = sfplt.setfont_tex(fontsize=12)
 FSLEG = FS-1
 
@@ -38,18 +33,18 @@ Nt = 250
 
 ### specfab runs
 
-mod, target = dict(type='ss', plane=1, T=1), np.deg2rad(84)
+DK, target = dict(type='ss', plane=1, tau=1), np.deg2rad(84)
 
-kwargs   = dict(Nt=Nt, iota=-1, zeta=0, nu=1, Gamma0=None, Lambda=None)
-kwargs_D = dict(Nt=Nt, iota=-1, zeta=0, nu=1, Gamma0=None, Lambda=2.5e-2)
+kwargs   = dict(Nt=Nt, iota=-1, Gamma0=None, Lambda0=None)
+kwargs_D = dict(Nt=Nt, iota=-1, Gamma0=None, Lambda0=2.5e-2)
 
-lm_Ll, nlm_len_Ll = sf.init(Ll) 
-sf_nlm_Ll,  sf_F_Ll,  sf_time_Ll,  sf_ugrad_Ll  = sfint.lagrangianparcel(sf, mod, target, **kwargs) 
-sfd_nlm_Ll, sfd_F_Ll, sfd_time_Ll, sfd_ugrad_Ll = sfint.lagrangianparcel(sf, mod, target, **kwargs_D)
+lm_Ll, nlm_len_Ll = state.get_lm(Ll) 
+sf_nlm_Ll,  sf_F_Ll,  sf_time_Ll,  sf_ugrad_Ll  = lagrangianparcel(DK, target, Ll, **kwargs) 
+sfd_nlm_Ll, sfd_F_Ll, sfd_time_Ll, sfd_ugrad_Ll = lagrangianparcel(DK, target, Ll, **kwargs_D)
 
-lm_Lh, nlm_len_Lh = sf.init(Lh) 
-sf_nlm_Lh,  sf_F_Lh,  sf_time_Lh,  sf_ugrad_Lh  = sfint.lagrangianparcel(sf, mod, target, **kwargs) 
-sfd_nlm_Lh, sfd_F_Lh, sfd_time_Lh, sfd_ugrad_Lh = sfint.lagrangianparcel(sf, mod, target, **kwargs_D) 
+lm_Lh, nlm_len_Lh = state.get_lm(Lh) 
+sf_nlm_Lh,  sf_F_Lh,  sf_time_Lh,  sf_ugrad_Lh  = lagrangianparcel(DK, target, Lh, **kwargs) 
+sfd_nlm_Lh, sfd_F_Lh, sfd_time_Lh, sfd_ugrad_Lh = lagrangianparcel(DK, target, Lh, **kwargs_D) 
 
 ### D-Rex runs
 
@@ -125,9 +120,6 @@ plt.subplots_adjust(left=0.08, right=1-0.01, top=0.92, bottom=0.46, hspace=0.13)
 ax_phi = fig.add_subplot(gs[0,0])
 ax_J   = fig.add_subplot(gs[0,1])
     
-#ax_phi.set_facecolor('#f7f6ee')
-#ax_J.set_facecolor('#f7f6ee')
-    
 sfplt.panellabel(ax_phi, 2, r'\textit{(a)}', frameon=False, fontsize=FS+1.5, bbox=(-0.155,1.25))
 sfplt.panellabel(ax_J,   2, r'\textit{(b)}', frameon=False, fontsize=FS+1.5, bbox=(-0.195,1.25))
     
@@ -152,18 +144,18 @@ ax_phi.plot(np.NaN, np.NaN, '-', color='none', label=' ')
 
 ### FSE model
 
-dfse = sfdsc.DFSE(dim=3)
+dfse = integrate.DFSE(dim=3)
 dt = sf_time_Lh[1] - sf_time_Lh[0]
-ugrad = sf.simpleshear_ugrad(mod['plane'], mod['T'])
+ugrad = kinematics.simpleshear_ugrad(DK['plane'], DK['T'])
 
 FSE_angle = np.zeros(Nt+1)
 FSE_angle[0] = 45
 for tt in np.arange(1,Nt+1):
     dfse.evolve(ugrad, dt)
 #    eigvecs, eigvals, C = dfse.eigenframe()
-    C = sfcom.F2C(dfse.F)
+    C = integrate.F2C(dfse.F)
     colat = get_m_angles(-C)[0] # colat (index 0) of principal direction (m) (take -C to get antipodal m)
-    FSE_angle[tt] = np.rad2deg(sfdsc.colat2lat(colat)) 
+    FSE_angle[tt] = np.rad2deg(utils.colat2lat(colat)) 
 
 ax_phi.plot(f_gammaxz(sf_F_Lh), FSE_angle, '-', color='k', zorder=10, lw=lw, label=r'FSE')
     
@@ -172,7 +164,7 @@ ax_phi.plot(f_gammaxz(sf_F_Lh), FSE_angle, '-', color='k', zorder=10, lw=lw, lab
 I0 = 1 # plot only from this integratation timestep and onwards (shear angle not well defined before this time)
 ax_phi.plot(f_gammaxz(drex_F)[I0:], f_shearang(drex_nlm)[I0:], ':', color=color_b, lw=lw, label=r'D-Rex')
 
-## fake entry for legend
+## ghost entry for legend
 #ax_phi.plot([-1,-1], [0]*2, ':', c=color_n, lw=lw, label=r'D-Rex ($n$)')
 
 ### specfab
@@ -217,7 +209,7 @@ if 1:
         
         cmap = cmr.get_sub_cmap('Reds', 0, 1) # don't include pure white.
         lvlset = [np.linspace(0.1, 0.6, 6), lambda x,p:'%.1f'%x]
-        sfplt.plotODF(nlm, lm, axin, lvlset=lvlset, cmap=cmap, showcb=False, nchunk=0)
+        sfplt.plotODF(nlm, lm, axin, lvlset=lvlset, cmap=cmap, showcb=False, nchunk=50)
         sfplt.plotcoordaxes(axin, geo, axislabels='vuxi', color='k', fontsize=FSLEG)
         axin.set_title(title, fontsize=FSLEG)
         
@@ -229,7 +221,7 @@ if 1:
 
     # ODF inserts
 
-    sf_nlm_trunc = sf_nlm_Lh[:,:sf.L6len] # L=6 truncation for comparrison with D-Rex (only l<=6 coefs derived from D-Rex runs)
+    sf_nlm_trunc = sf_nlm_Lh[:,:constants.L6len] # L=6 truncation for comparrison with D-Rex (only l<=6 coefs derived from D-Rex runs)
     sf_shearang = f_shearang(sf_nlm_trunc)
     drex_shearang = f_shearang(drex_nlm)
     
@@ -255,13 +247,14 @@ if 1:
 
 ### J-index panel
 
-ax_J.plot(f_gammaxz(sf_F_Lh),  f_J(sf_nlm_Lh),  '-',  c=color_b, lw=lw, label=r'SDM')
-ax_J.plot(f_gammaxz(sfd_F_Lh), f_J(sfd_nlm_Lh), '--', c=color_b, lw=lw, label=r'SDM + $\mathcal{D}$')
-ax_J.plot(f_gammaxz(sf_F_Ll),  f_J(sf_nlm_Ll),  '-',  c=c_orange,  lw=lw, label=r'SDM, $L=%i$'%(Ll))
+Lmax = 6
+ax_J.plot(f_gammaxz(sf_F_Lh),  state.pfJ_arr(sf_nlm_Lh, Lmax),  '-',  c=color_b, lw=lw, label=r'SDM')
+ax_J.plot(f_gammaxz(sfd_F_Lh), state.pfJ_arr(sfd_nlm_Lh, Lmax), '--', c=color_b, lw=lw, label=r'SDM + $\mathcal{D}$')
+ax_J.plot(f_gammaxz(sf_F_Ll),  state.pfJ_arr(sf_nlm_Ll, Lmax),  '-',  c=c_orange,  lw=lw, label=r'SDM, $L=%i$'%(Ll))
 
-ax_J.plot(f_gammaxz(drex_F),  f_J(drex_nlm),  ':', c=color_b, lw=lw, label=r'D-Rex')
+ax_J.plot(f_gammaxz(drex_F),  state.pfJ_arr(drex_nlm, Lmax),  ':', c=color_b, lw=lw, label=r'D-Rex')
 #drex_nlm2, drex_F2 = load_drex_run('simpleShear', 2) # n distr
-#ax_J.plot(f_gammaxz(drex_F2), f_J(drex_nlm2), ':', c=color_n, lw=lw, label=r'D-Rex ($n$)')
+#ax_J.plot(f_gammaxz(drex_F2), state.pfJ_arr(drex_nlm2, Lmax), ':', c=color_n, lw=lw, label=r'D-Rex ($n$)')
 
 ax_J.set_xlabel(r'$\gamma_{xz}$', labelpad=1)
 ax_J.set_ylabel(r'$J$')

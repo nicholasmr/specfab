@@ -1,20 +1,13 @@
 # Electromagnetic wave propagation
 
-Plane waves are a well-known solution to Maxwell's equations in a non-conducting, source-free, anisotropic linear dielectric medium
-
-$$
-\nabla \times \nabla \times {\bf E} = -\mu {\boldsymbol \epsilon} \frac{\partial^2 {\bf E}}{\partial t^2},
-$$
-
-<!--Note this can also be written as $\nabla^2 {\bf E} = \mu {\boldsymbol \epsilon} {\partial^2 {\bf E}}/{\partial t^2}$.-->
-where ${\bf E}$ is the electric field, ${\boldsymbol \epsilon}$ is the bulk dielectric permittivity tensor, and $\mu$ the bulk isotropic permeability of the medium.
+Plane waves are a well-known solution to Maxwell's equations in a non-conducting, source-free, anisotropic linear dielectric medium $\nabla \times \nabla \times {\bf E} = -\mu {\boldsymbol \epsilon} {\partial^2 {\bf E}}/{\partial t^2}$, where ${\bf E}$ is the electric field, ${\boldsymbol \epsilon}$ is the bulk dielectric permittivity tensor, and $\mu$ the bulk isotropic permeability of the medium.
 Substituting ${\bf E}$ for the plane wave solution, ${\bf E} = {\bf E}_0 \exp[i({\bf k}\cdot {\bf x} - \omega t)]$, the problem reduces to
 
 $$
 ({\bf K} + \omega^2 \mu {\boldsymbol \epsilon}) \cdot {\bf E} = {\bf 0},
 $$
 
-where ${\bf K} = {\bf k}\times{\bf k} \times$ is the [matrix representation](https://en.wikipedia.org/wiki/Cross_product#Alternative_ways_to_compute) of the twice-applied cross product.
+where ${\bf K} = {\bf k}\times{\bf k} \times$ is the matrix representation of the twice-applied cross product.
 The above equation implies that $\det( {\bf K} + \omega^2 \mu {\boldsymbol \epsilon} ) = 0$. Hence, the eigenvalues and eigenvectors of the normalized Christoffel tensor ${\boldsymbol \epsilon}^{-1} {\bf K}/(\mu k^2)$ are the permitted wave velocities squared $V^2 = {\omega^2}/{k^2}$ and wave polarization, respectively.
 
 ## Homogenization 
@@ -81,30 +74,10 @@ Thus, the travel time difference between vertically-propagating eigenpolarized w
 
 ### 📝 Code example
 
-/// html | div[style='float: left; width: 48%;']
 A code example is given below of how to calculate EM wave velocities using *specfab*. 
 Notice that the problem depends on the *relative* permitivity and permeability, and that wave propagation is sensitive only the the lowest-order (coarsets degree) of CPO anisotropy, $\langle {\bf c}^2 \rangle$.
 
-The animation to the right shows directional S-wave velocities for a CPO evolving under [$xz$ confined compression](deformation-kinematics.md), relative to an isotropic CPO, when subject to [lattice rotation](fabdyn-LROT.md).
-///
-
-/// html | div[style='float: right; width: 50%;']
-![](https://raw.githubusercontent.com/nicholasmr/specfab/main/demo/cube-crush-animation/S2-maps/S2-vi-EM.gif){: style="width:430px"}
-///
-
-/// html | div[style='clear: both;']
-///
-
-
 ```python
---8<-- "docs/snippets/waveprop-em-ice.py"
+--8<-- "docs/snippets/waveprop/waveprop-em-ice.py"
 ```
 
-<!--
-- - -
-
-## Olivine
-
-🚧 *Not yet supported.*
-
--->

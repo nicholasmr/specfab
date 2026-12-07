@@ -1,6 +1,6 @@
 # Regularization
 
-![](https://raw.githubusercontent.com/nicholasmr/specfab/main/demo/cube-crush-animation/regularization/regularization.gif){: style="width:640px"}
+![](snippets/dynamics/regularization-animation.gif){: style="width:630px"}
 
 As $n(\theta,\phi)$ and $b(\theta,\phi)$ becomes anisotropic due to CPO processes, the coefficients $n_l^m$ and $b_l^m$ associated with high wavenumber modes (large $l$ and $m$, and thus small-scale structure) must increase in magnitude relative to the low wavenumber coefficients (small $l$ and $m$). 
 
@@ -25,7 +25,9 @@ $$
 
 that can be added to the fabric evolution operator ${\bf M}$ as follows:
 ```python
-M += sf.M_REG(nlm, D) # D = strainrate tensor
+from specfabpy import dynamics
+# M = M_LROT + ...
+M += dynamics.M_REG(nlm, D) # D = strainrate tensor
 ```
 This allows the growth of high wavenumber modes to be disproportionately damped (green line compared to red line in animation above).
 The dependency on the strain-rate tensor guarantees the same behavior irrespective of strain rate magnitude. 

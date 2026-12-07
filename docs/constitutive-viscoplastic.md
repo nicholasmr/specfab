@@ -1,6 +1,6 @@
-# Viscoplastic constitutive equations
+# Viscoplastic rheology
 
-Anisotropic power law rheologies are supported in both forward and inverse (reverse) form.
+Anisotropic power-law rheologies are supported in both forward and inverse (reverse) form.
 All rheologies assume incompressibility ($\text{tr}({\dot{\boldsymbol\epsilon}})=0$) and are based on classical creep equations where the effective stress $\tau_\mathrm{E}$ has a *quadratic form* with respect to the invariants $I_i$ of the stress tensor. 
 
 The bulk viscous anisotropy is prescribed in terms of logitudinal and shear strain-rate enhancement factors with respect to the rheological symmetry axes ${\bf m}_i$, termed [eigenenhancements](enhancements-strainrate.md) $E_{ij}$.
@@ -70,80 +70,17 @@ $$
 
     In addition to $A$ and $n$, the transversely isotropic rheology has three additional rheological parameters that must be specified: $\bf m$, $E_{mm}$, $E_{mt}$.
 
-### Alternative form
-
-Unlike the isotropic rheology, the transversely isotropic rheology allows to scale the strain rate components depending on the stress projection along $\bf m$ and in the transverse plane of isotropy. 
-Realizing this, the rheology takes a particularly simple form if rewritten it in terms of the normal- and shear-stress projectors : 
-
-$$
-{\bf P}_{mm} = {\bf m}^2 - {\bf I}/3, \hspace{7em}
-\\
-{\bf P}_{mt} = \frac{{\boldsymbol\tau}\cdot{\bf m}^2 + {\bf m}^2\cdot{\boldsymbol\tau}}{2} - \boldsymbol\tau:{\bf m}^4 ,
-$$
-
-so that
-
-$$
-{\dot{\boldsymbol\epsilon}} = A \tau_\mathrm{E}^{n-1} \Big[
-{\boldsymbol\tau} 
-+ 3\lambda_{mm} I_{mm} {\bf P}_{mm}
-+ 4\lambda_{mt} {\bf P}_{mt}
-\Big] ,
-\\
-\tau_\mathrm{E}^2 = I_2 + 3\lambda_{mm}I_{mm}^2 + 4\lambda_{mt} I_{mt} ,
-\hspace{6em}
-$$
-
-where the invariant $I_{mm}$ is equal to the normal stress acting in the plane with the unit normal $\bf m$: 
-
-$$
-I_{mm} = {\bf P}_{mm} : {\boldsymbol\tau}  ,
-$$
-
-and $I_{mt}$ is equal to the square of the shear stress resolved in the transverse plane of isotropy, $\tau^2_\mathrm{RSS}$: 
-
-$$
-I_{mt} = {\bf P}_{mt} : {\boldsymbol\tau} = ({\boldsymbol\tau}\cdot{\boldsymbol\tau}):{\bf m}^2 - {\boldsymbol\tau}:{\bf m}^4:{\boldsymbol\tau} = \tau^2_\mathrm{RSS} .
-$$
-
-### Special cases
-
-<!--
-<b>Aligned stress</b><br>
-...
--->
-
-<b>Isotropic limit</b><br>
-In the limit of unit enhancements, $E_{mm},E_{mt}=1$, the isotropic rheology is trivially recovered since $\lambda_{mm},\lambda_{mt}=0$.
-
-<b>Schmid limit</b><br>
-In the case that $E_{mm}=1$ and $E_{mt}\gg 1$, the rheology reduces to the transversely isotropic Schmid rheology that permits only shear deformation in the $\bf m$&mdash;$\bf t$ plane. 
-
-
-$$
-{\dot{\boldsymbol\epsilon}} = A \tau_\mathrm{E}^{n-1} \left( 
-\frac{{\boldsymbol\tau}\cdot{\bf m}^2 + {\bf m}^2\cdot{\boldsymbol\tau}}{2} - \boldsymbol\tau:{\bf m}^4
-\right),
-\\
-\tau_\mathrm{E}^2 = \tau_\mathrm{RSS}^2 
-\hspace{14em}
-$$
-<!-- = ({\boldsymbol\tau}\cdot{\boldsymbol\tau}):{\bf m}^2 - {\boldsymbol\tau}:{\bf m}^4:{\boldsymbol\tau},
-\hspace{0em} -->
-
-where a factor of $(4\lambda_{mt})^{(n+1)/2}$ was absorbed into $A$. 
-
 ### API
 
-* Forward rheology: `D = sf.rheo_fwd_tranisotropic(S, A, n, m, Eij)` 
-* Inverse rheology: `S = sf.rheo_rev_tranisotropic(D, A, n, m, Eij)`
+* Forward rheology: `D = sf.rheo_fwd_tranisotropic(S, A, n, m, Ei)` 
+* Inverse rheology: `S = sf.rheo_rev_tranisotropic(D, A, n, m, Ei)`
 
 | Arguments | Description |
 | --- | --- |
-| `S`, `D` | Deviatoric stress tensor and strain rate tensor (3x3) |
+| `S`, `D` | Deviatoric stress tensor and strain-rate tensor (3x3) |
 | `A`, `n` | Flow-rate factor $A$ and power law exponent $n$  |
 | `m` | Rotational symmetry axis $\bf{m}$  |
-| `Eij` | Tuple of eigenenhancements `(Emm, Emt)`|
+| `Ei` | Tuple of eigenenhancements `(Emm, Emt)`|
 
 - - - 
 
@@ -153,7 +90,7 @@ where a factor of $(4\lambda_{mt})^{(n+1)/2}$ was absorbed into $A$.
 | :-: | :-: |
 | ![](https://raw.githubusercontent.com/nicholasmr/specfab/main/images/material-symmetries/icesym-ortho-viscous.png){: style="width:340px"} | $$ ... $$ |
 
-<b>🚧 Being rewritten, soon available again. </b>
+<b>🚧 Being rewritten 🚧 </b>
 
 <!-- 
 

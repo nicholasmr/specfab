@@ -62,14 +62,14 @@ At around $z/H \simeq 0.2$, temperatures are sufficiently high that DDRX becomes
 ///
 
 /// html | div[style='float: right;width: 60%;']
-![](https://raw.githubusercontent.com/nicholasmr/specfab/main/docs/snippets/Lagrangian-CPO-parcel/GRIP-parcel.png#center){: style="width:400px"} 
+![](snippets/lagrangian-parcel/GRIP-parcel.png#center){: style="width:400px"} 
 ///
 
 /// html | div[style='clear: both;']
 ///
 
 ```python
---8<-- "docs/snippets/Lagrangian-CPO-parcel/GRIP-parcel.py"
+--8<-- "docs/snippets/lagrangian-parcel/GRIP-parcel.py"
 ```
 
 - - -
@@ -90,9 +90,9 @@ The following code example shows how to model CPO evolution along a flow line ov
 The example relies on *MEaSUREs* ice velocities, assumes a constant temperature field, and asserts that the stress tensor can be approximated as coaxial to the strain rate tensor to close the DDRX problem. 
 If the ice mass is sufficiently cold, DDRX can be neglected altogether and only satellite-derived velocities are needed to close the problem. 
 
-![](https://raw.githubusercontent.com/nicholasmr/specfab/main/docs/snippets/Lagrangian-CPO-parcel/PIG-column.png#center){: style="width:700px"} 
+![](snippets/lagrangian-parcel/PIG-column.png#center){: style="width:700px"} 
 
 ```python
---8<-- "docs/snippets/Lagrangian-CPO-parcel/PIG-column.py"
+--8<-- "docs/snippets/lagrangian-parcel/PIG-column.py"
 ```
 

@@ -1,57 +1,598 @@
-!/*****************************************************************************/
-! *
-! *  Modified from Elmer/Ice, a glaciological add-on to Elmer
-! *  http://elmerice.elmerfem.org
-! *
-! * 
-! *  This program is free software; you can redistribute it and/or
-! *  modify it under the terms of the GNU General Public License
-! *  as published by the Free Software Foundation; either version 2
-! *  of the License, or (at your option) any later version.
-! * 
-! *  This program is distributed in the hope that it will be useful,
-! *  but WITHOUT ANY WARRANTY; without even the implied warranty of
-! *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-! *  GNU General Public License for more details.
-! *
-! *  You should have received a copy of the GNU General Public License
-! *  along with this program (in file fem/GPL-2); if not, write to the 
-! *  Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor, 
-! *  Boston, MA 02110-1301, USA.
-! *
-! *****************************************************************************/
-! ******************************************************************************
-! *
-! *  Authors: Olivier Gagliardini, Ga¨el Durand, David Lilien
-! *  Email:   
-! *  Web:     http://elmerice.elmerfem.org
-! *
-! *  Original Date: 
-! * 
-! *****************************************************************************
-!> tools for utilizing the GOLF anisotropic law
-      !
-      ! Definition of the interpolation grid 
-      !
+! D. A. Lilien and N. M. Rathmann, 2019-
+! GOLF from D. A. Lilien, 2025, modified from Gillet-Chaulet and Gagliardini (http://elmerice.elmerfem.org)
+
   
-      Module GOLF
-        use header
+Module golf
 
-!     INTEGER, PARAMETER :: dp = SELECTED_REAL_KIND(12)  ! If not using
-                                                         ! with Elmer   
+    ! specfab includes
+    use constants
+    use irrep  
+    use viscoplastic
       
-      Real(8), Parameter :: kmin=0.002_dp ! valeur de ki mimum
-      Integer, Parameter :: Ndiv=30    ! Ndiv+2 Number of points along ik1
-      Integer, Parameter :: Ntot=813   ! Total number of points
-      Integer, Parameter :: NetaI=4878 ! 6*4884 length of EtaI
-      Integer, Parameter, Dimension(32) :: Nk2 = & 
-                (/ -1,  46,  93, 139, 183, 226, 267, 307, 345, 382,&
-                 417, 451, 483, 514, 543, 571, 597, 622, 645, 667,& 
-                 687, 706, 723, 739, 753, 766, 777, 787, 795, 802,&
-                 807, 811/) 
+!     INTEGER, PARAMETER :: dp = SELECTED_REAL_KIND(12)  ! If not using with Elmer   
+      
+    Real(8), private, Parameter :: kmin=0.002_dp ! valeur de ki mimum
+    Integer, private, Parameter :: Ndiv=30    ! Ndiv+2 Number of points along ik1
+    Integer, private, Parameter :: Ntot=813   ! Total number of points
+    Integer, private, Parameter :: NetaI=4878 ! 6*4884 length of EtaI
+    Integer, private, Parameter, Dimension(32) :: Nk2 = & 
+            (/ -1,  46,  93, 139, 183, 226, 267, 307, 345, 382,&
+             417, 451, 483, 514, 543, 571, 597, 622, 645, 667,& 
+             687, 706, 723, 739, 753, 766, 777, 787, 795, 802,&
+             807, 811/) 
 
-      contains
+    contains
       
+
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+!!! Lilien/Rathmann interface for Elmer/ice
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+  
+  function vectorize9(M) result(vec) ! nopy
+      implicit none
+      real(kind=dp) :: M(3,3)
+      real(kind=dp) :: vec(9)
+      vec = reshape(M, [9])
+  end
+
+  function outerprod_to_Mandel(A,B) result (M) ! nopy
+
+      implicit none
+      real(kind=dp), intent(in) :: A(3,3), B(3,3)
+      real(kind=dp)             :: M(6,6)
+      real(kind=dp), parameter  :: s = sqrt(2.0d0) 
+
+      M(1,:) = [  A(1,1)*B(1,1),   A(1,1)*B(2,2),   A(1,1)*B(3,3), s*A(1,1)*B(2,3), s*A(1,1)*B(1,3), s*A(1,1)*B(1,2)]
+      M(2,:) = [  A(2,2)*B(1,1),   A(2,2)*B(2,2),   A(2,2)*B(3,3), s*A(2,2)*B(2,3), s*A(2,2)*B(1,3), s*A(2,2)*B(1,2)]
+      M(3,:) = [  A(3,3)*B(1,1),   A(3,3)*B(2,2),   A(3,3)*B(3,3), s*A(3,3)*B(2,3), s*A(3,3)*B(1,3), s*A(3,3)*B(1,2)]
+      M(4,:) = [s*A(2,3)*B(1,1), s*A(2,3)*B(2,2), s*A(2,3)*B(3,3), 2*A(2,3)*B(2,3), 2*A(2,3)*B(1,3), 2*A(2,3)*B(1,2)]
+      M(5,:) = [s*A(1,3)*B(1,1), s*A(1,3)*B(2,2), s*A(1,3)*B(3,3), 2*A(1,3)*B(2,3), 2*A(1,3)*B(1,3), 2*A(1,3)*B(1,2)]
+      M(6,:) = [s*A(1,2)*B(1,1), s*A(1,2)*B(2,2), s*A(1,2)*B(3,3), 2*A(1,2)*B(2,3), 2*A(1,2)*B(1,3), 2*A(1,2)*B(1,2)]
+  end
+
+    subroutine IBOF(a2,a4) ! nopy
+       implicit none
+       INTEGER, PARAMETER :: dp=8
+       Real(dp),dimension(6),intent(in):: a2  
+       Real(dp),dimension(9),intent(out):: a4  
+       Real(dp):: a_11,a_22,a_33,a_12,a_13,a_23
+       Real(dp):: b_11,b_22,b_12,b_13,b_23
+!       Real(dp):: aPlusa
+
+       Real(dp),dimension(21) :: vec
+       Real(dp),dimension(3,21) :: Mat
+       Real(dp),dimension(6) :: beta
+       Real(dp) :: Inv2,Inv3
+       integer :: i,j      
+
+       
+       a_11=a2(1)
+       a_22=a2(2)
+       a_33=a2(3)
+       a_12=a2(4)
+       a_23=a2(5)
+       a_13=a2(6)
+
+
+!       write(*,*) 'a2'
+!       write(*,*) a2
+
+       !Coefficients 
+
+      Mat(1,1)=0.217774509809788e+02_dp
+      Mat(1,2)=-.297570854171128e+03_dp
+      Mat(1,3)=0.188686077307885e+04_dp
+      Mat(1,4)=-.272941724578513e+03_dp
+      Mat(1,5)=0.417148493642195e+03_dp
+      Mat(1,6)=0.152038182241196e+04_dp
+      Mat(1,7)=-.137643852992708e+04_dp
+      Mat(1,8)=-.628895857556395e+03_dp
+      Mat(1,9)=-.526081007711996e+04_dp
+      Mat(1,10)=-.266096234984017e+03_dp
+      Mat(1,11)=-.196278098216953e+04_dp
+      Mat(1,12)=-.505266963449819e+03_dp
+      Mat(1,13)=-.110483041928547e+03_dp
+      Mat(1,14)=0.430488193758786e+04_dp
+      Mat(1,15)=-.139197970442470e+02_dp
+      Mat(1,16)=-.144351781922013e+04_dp
+      Mat(1,17)=-.265701301773249e+03_dp
+      Mat(1,18)=-.428821699139210e+02_dp
+      Mat(1,19)=-.443236656693991e+01_dp
+      Mat(1,20)=0.309742340203200e+04_dp
+      Mat(1,21)=0.386473912295113e+00_dp
+      Mat(2,1)=-.514850598717222e+00_dp
+      Mat(2,2)=0.213316362570669e+02_dp
+      Mat(2,3)=-.302865564916568e+03_dp
+      Mat(2,4)=-.198569416607029e+02_dp
+      Mat(2,5)=-.460306750911640e+02_dp
+      Mat(2,6)=0.270825710321281e+01_dp
+      Mat(2,7)=0.184510695601404e+03_dp
+      Mat(2,8)=0.156537424620061e+03_dp
+      Mat(2,9)=0.190613131168980e+04_dp
+      Mat(2,10)=0.277006550460850e+03_dp
+      Mat(2,11)=-.568117055198608e+02_dp
+      Mat(2,12)=0.428921546783467e+03_dp
+      Mat(2,13)=0.142494945404341e+03_dp
+      Mat(2,14)=-.541945228489881e+04_dp
+      Mat(2,15)=0.233351898912768e+02_dp
+      Mat(2,16)=0.104183218654671e+04_dp
+      Mat(2,17)=0.331489412844667e+03_dp
+      Mat(2,18)=0.660002154209991e+02_dp
+      Mat(2,19)=0.997500770521877e+01_dp
+      Mat(2,20)=0.560508628472486e+04_dp
+      Mat(2,21)=0.209909225990756e+01_dp
+      Mat(3,1)=0.203814051719994e+02_dp
+      Mat(3,2)=-.283958093739548e+03_dp
+      Mat(3,3)=0.173908241235198e+04_dp
+      Mat(3,4)=-.195566197110461e+03_dp
+      Mat(3,5)=-.138012943339611e+03_dp
+      Mat(3,6)=0.523629892715050e+03_dp
+      Mat(3,7)=0.859266451736379e+03_dp
+      Mat(3,8)=-.805606471979730e+02_dp
+      Mat(3,9)=-.468711180560599e+04_dp
+      Mat(3,10)=0.889580760829066e+01_dp
+      Mat(3,11)=-.782994158054881e+02_dp
+      Mat(3,12)=-.437214580089117e+02_dp
+      Mat(3,13)=0.112996386047623e+01_dp
+      Mat(3,14)=0.401746416262936e+04_dp
+      Mat(3,15)=0.104927789918320e+01_dp
+      Mat(3,16)=-.139340154288711e+03_dp
+      Mat(3,17)=-.170995948015951e+02_dp
+      Mat(3,18)=0.545784716783902e+00_dp
+      Mat(3,19)=0.971126767581517e+00_dp
+      Mat(3,20)=0.141909512967882e+04_dp
+      Mat(3,21)=0.994142892628410e+00_dp
+
+       
+       ! calcul des invariants
+       Inv2=0.5_dp*(1._dp-(a_11*a_11+a_22*a_22+a_33*a_33+ &
+            2._dp*(a_12*a_12+a_13*a_13+a_23*a_23)))
+            
+       Inv3=a_11*(a_22*a_33-a_23*a_23)+a_12*(a_23*a_13-a_12*a_33)+ &
+             a_13*(a_12*a_23-a_22*a_13)
+       
+     ! polynome complet de degre 5 des 2 invariants.
+         vec(1)=1._dp
+         vec(2)=Inv2
+         vec(3)=vec(2)*vec(2)
+         vec(4)=Inv3
+         vec(5)=vec(4)*vec(4)
+         vec(6)=vec(2)*vec(4)
+         vec(7)=vec(3)*vec(4)
+         vec(8)=vec(2)*vec(5)
+         vec(9)=vec(2)*vec(3)
+         vec(10)=vec(5)*vec(4)
+         vec(11)=vec(9)*vec(4)
+         vec(12)=vec(3)*vec(5)
+         vec(13)=vec(2)*vec(10)
+         vec(14)=vec(3)*vec(3)
+         vec(15)=vec(5)*vec(5)
+         vec(16)=vec(14)*vec(4)
+         vec(17)=vec(12)*vec(2)
+         vec(18)=vec(12)*vec(4)
+         vec(19)=vec(2)*vec(15)
+         vec(20)=vec(14)*vec(2)
+         vec(21)=vec(15)*vec(4)
+
+       ! calcul des beta_bar (cf annexe C Chung)
+       ! attention beta(1)=beta_bar_3 (Chung); beta(2)=beta_bar_4; beta(3)=beta_bar_6
+       !           beta(4)=beta_bar_1        ; beta(5)=beta_bar_2; beta(6)=beta_bar_5
+
+       ! calcul des trois beta en fonction du polynome
+         beta(:)=0._dp
+         Do i=1,3
+          Do j=1,21
+            beta(i)=beta(i)+Mat(i,j)*vec(j)
+          End do
+         End do
+          
+       ! calcul des 3 autres pour avoir la normalisation
+         beta(4)=3._dp*(-1._dp/7._dp+beta(1)*(1._dp/7._dp+4._dp*Inv2/7._dp+8._dp*Inv3/3._dp)/5._dp- &
+                  beta(2)*(0.2_dp-8._dp*Inv2/15._dp-14._dp*Inv3/15._dp)- &
+                  beta(3)*(1._dp/35._dp-24._dp*Inv3/105._dp-4._dp*Inv2/35._dp+ &
+                  16._dp*Inv2*Inv3/15._dp+8._dp*Inv2*Inv2/35._dp))/5._dp
+
+         beta(5)=6._dp*(1._dp-0.2_dp*beta(1)*(1._dp+4._dp*Inv2)+ &
+                  7._dp*beta(2)*(1._dp/6._dp-Inv2)/5._dp- &
+                  beta(3)*(-0.2_dp+2._dp*Inv3/3._dp+4._dp*Inv2/5._dp- &
+                  8._dp*Inv2*Inv2/5._dp))/7._dp
+
+         beta(6)=-4._dp*beta(1)/5._dp-7._dp*beta(2)/5._dp- &
+                   6._dp*beta(3)*(1._dp-4._dp*Inv2/3._dp)/5._dp
+
+        ! pour avoir les beta_bar
+        Do i=1,6
+         beta(i)=beta(i)/3._dp
+        End do
+         beta(2)=beta(2)/2._dp
+         beta(5)=beta(5)/2._dp
+         beta(6)=beta(6)/2._dp
+
+        !! calcul des 5 b=a.a
+        b_11=a_11*a_11+a_12*a_12+a_13*a_13
+        b_22=a_22*a_22+a_12*a_12+a_23*a_23
+        b_12=a_11*a_12+a_12*a_22+a_13*a_23
+        b_13=a_11*a_13+a_12*a_23+a_13*a_33
+        b_23=a_12*a_13+a_22*a_23+a_23*a_33
+
+        !Calcul des 9 termes de a4
+
+        a4(1)=3._dp*beta(4)+6._dp*beta(5)*a_11+3._dp*beta(1)*a_11*a_11+&
+         6._dp*beta(2)*b_11+6._dp*beta(6)*a_11*b_11+3._dp*beta(3)*b_11*b_11
+        a4(2)=3._dp*beta(4)+6._dp*beta(5)*a_22+3._dp*beta(1)*a_22*a_22+&
+         6._dp*beta(2)*b_22+6._dp*beta(6)*a_22*b_22+3._dp*beta(3)*b_22*b_22
+
+        a4(3)=beta(4)+beta(5)*(a_22+a_11)+beta(1)*(a_11*a_22+2._dp*a_12*a_12)+&
+         beta(2)*(b_22+b_11)+beta(6)*(a_11*b_22+a_22*b_11+4._dp*a_12*b_12)+&
+         beta(3)*(b_11*b_22+2._dp*b_12*b_12)
+
+
+         a4(4)=beta(5)*a_23+beta(1)*(a_11*a_23+2._dp*a_12*a_13)+beta(2)*b_23+&
+          beta(6)*(a_11*b_23+a_23*b_11+2._dp*(a_12*b_13+a_13*b_12))+beta(3)*&
+          (b_11*b_23+2._dp*b_12*b_13)
+         a4(5)=beta(5)*a_13+beta(1)*(a_22*a_13+2._dp*a_12*a_23)+beta(2)*b_13+&
+          beta(6)*(a_22*b_13+a_13*b_22+2._dp*(a_12*b_23+a_23*b_12))+beta(3)*&
+          (b_22*b_13+2._dp*b_12*b_23)
+
+
+         a4(6)=3._dp*beta(5)*a_13+3._dp*beta(1)*a_11*a_13+3._dp*beta(2)*b_13+&
+          3._dp*beta(6)*(a_11*b_13+a_13*b_11)+3._dp*beta(3)*b_11*b_13
+         a4(7)=3._dp*beta(5)*a_12+3._dp*beta(1)*a_11*a_12+3._dp*beta(2)*b_12+&
+          3._dp*beta(6)*(a_11*b_12+a_12*b_11)+3._dp*beta(3)*b_11*b_12
+         a4(8)=3._dp*beta(5)*a_23+3._dp*beta(1)*a_22*a_23+3._dp*beta(2)*b_23+&
+          3._dp*beta(6)*(a_22*b_23+a_23*b_22)+3._dp*beta(3)*b_22*b_23
+         a4(9)=3._dp*beta(5)*a_12+3._dp*beta(1)*a_22*a_12+3._dp*beta(2)*b_12+&
+          3._dp*beta(6)*(a_22*b_12+a_12*b_22)+3._dp*beta(3)*b_22*b_12
+
+
+     End 
+
+  !-------------------
+  ! VECTORIZED RHEOLOGIES
+  !-------------------
+      
+  function Cmat_inverse_orthotropic(eps, A, n, m1,m2,m3, Eij) result(C)
+
+      ! Vectorized inverse orthotropic rheology
+      ! Returns 9x9 matrix "C" such that vec(tau) = matmul(C, vec(eps)), where vec(tau) and vec(eps) are 9x1 column vectors.
+
+      implicit none
+      real(kind=dp), intent(in) :: eps(3,3), A, n, m1(3),m2(3),m3(3), Eij(6)
+      real(kind=dp)             :: C(9,9), ci(6), cvi(6), Mij(6,3,3), Fij(6,3,3), Ii(6), viscosity
+
+      call revrheoparams_ortho(Eij,n, cvi)
+      call rheostructs_ortho(eps,m1,m2,m3, 'R', Fij, Ii)
+      Mij = Mij_ortho(m1,m2,m3)
+      ci(1:3) = -3/4.0d0 * cvi(1:3)
+      ci(4:6) = cvi(4:6)
+
+      viscosity = A**(-1/n) * sum(cvi*Ii**2)**pexp_rev(n)
+      C = viscosity * ( &
+          + ci(1) * outer(vectorize9(identity - 3*Mij(1,:,:)), vectorize9(Mij(1,:,:))) &
+          + ci(2) * outer(vectorize9(identity - 3*Mij(2,:,:)), vectorize9(Mij(2,:,:))) &
+          + ci(3) * outer(vectorize9(identity - 3*Mij(3,:,:)), vectorize9(Mij(3,:,:))) &
+          + ci(4) * outer(vectorize9(sympart(Mij(4,:,:))), vectorize9(Mij(4,:,:))) &
+          + ci(5) * outer(vectorize9(sympart(Mij(5,:,:))), vectorize9(Mij(5,:,:))) &
+          + ci(6) * outer(vectorize9(sympart(Mij(6,:,:))), vectorize9(Mij(6,:,:))) &
+      )
+  end
+
+  function Cmandel_inverse_orthotropic(eps, A, n, m1,m2,m3, Eij) result(C)
+
+      ! Vectorized inverse orthotropic rheology
+      ! Returns 6x6 Mandel matrix "C" such that mat_to_mvec(tau) = matmul(Cmandel, mat_to_mvec(eps)), where
+      !       mat_to_mvec(H) = [H_xx, H_yy, H_zz, sqrt(2)*H_yz, sqrt(2)*H_xz, sqrt(2)*H_xy] 
+      ! defines the 6x1 Mandel vector.
+      ! To get the usual 3x3 form of tau: tau = mvec_to_mat( matmul(Cmandel, mat_to_mvec(eps)) )
+
+      implicit none
+      real(kind=dp), intent(in) :: eps(3,3), A, n, m1(3),m2(3),m3(3), Eij(6)
+      real(kind=dp)             :: C(6,6), ci(6), cvi(6), Mij(6,3,3), Fij(6,3,3), Ii(6), viscosity
+
+      call revrheoparams_ortho(Eij,n, cvi)
+      call rheostructs_ortho(eps,m1,m2,m3, 'R', Fij, Ii)
+      Mij = Mij_ortho(m1,m2,m3)
+      ci(1:3) = -3/4.0d0 * cvi(1:3)
+      ci(4:6) = cvi(4:6)
+
+      viscosity = A**(-1/n) * sum(cvi*Ii**2)**pexp_rev(n)
+
+      C = viscosity * ( &
+          + ci(1) * outerprod_to_Mandel(identity-3*Mij(1,:,:),Mij(1,:,:)) &
+          + ci(2) * outerprod_to_Mandel(identity-3*Mij(2,:,:),Mij(2,:,:)) &
+          + ci(3) * outerprod_to_Mandel(identity-3*Mij(3,:,:),Mij(3,:,:)) &
+          + ci(4) * outerprod_to_Mandel(sympart(Mij(4,:,:)), sympart(Mij(4,:,:))) &
+          + ci(5) * outerprod_to_Mandel(sympart(Mij(5,:,:)), sympart(Mij(5,:,:))) &
+          + ci(6) * outerprod_to_Mandel(sympart(Mij(6,:,:)), sympart(Mij(6,:,:))) &
+      )
+  end
+
+  subroutine Cmat_inverse_orthotropic_dimless(eps, n, m1,m2,m3, Eij, MinInVar, viscosity, C6)
+
+      ! Same as Cmandel_inverse_orthotropic(), but returns the decomposed problem (tensorial and viscosity parts) for Lilien's Elmer/Ice interface.
+
+      implicit none
+      real(kind=dp), intent(in)  :: eps(3,3), n, m1(3),m2(3),m3(3), Eij(6), MinInVar
+      real(kind=dp)              :: C(6,6), ci(6), cvi(6), Mij(6,3,3), Fij(6,3,3), Ii(6)
+      real(kind=dp), intent(out) :: viscosity, C6(6,6) 
+
+      call revrheoparams_ortho(Eij,n, cvi)
+      call rheostructs_ortho(eps,m1,m2,m3, 'R', Fij, Ii)
+      Mij = Mij_ortho(m1,m2,m3)
+      ci(1:3) = -3/4.0d0 * cvi(1:3)
+      ci(4:6) = cvi(4:6)
+
+      viscosity = sum(cvi*Ii**2)
+      if (viscosity .lt. MinInVar) viscosity = MinInVar
+      viscosity = (2.0d0 * viscosity)**pexp_rev(n)
+
+      C = + ci(1) * outerprod_to_Mandel(identity-3*Mij(1,:,:),Mij(1,:,:)) &
+          + ci(2) * outerprod_to_Mandel(identity-3*Mij(2,:,:),Mij(2,:,:)) &
+          + ci(3) * outerprod_to_Mandel(identity-3*Mij(3,:,:),Mij(3,:,:)) &
+          + ci(4) * outerprod_to_Mandel(sympart(Mij(4,:,:)), sympart(Mij(4,:,:))) &
+          + ci(5) * outerprod_to_Mandel(sympart(Mij(5,:,:)), sympart(Mij(5,:,:))) &
+          + ci(6) * outerprod_to_Mandel(sympart(Mij(6,:,:)), sympart(Mij(6,:,:))) 
+          
+      C6 = C([1, 2, 3, 6, 4, 5], [1, 2, 3, 6, 4, 5])
+      C6(1:3, 1:3) = 2.0_dp * C6(1:3, 1:3)
+      C6(4:6, 1:3) = C6(4:6, 1:3) / sqrt(2.0_dp)
+      C6(1:3, 4:6) = C6(1:3, 4:6) * sqrt(2.0_dp)
+  end
+
+  function rheo_rev_orthotropic_dimless(eps, n, m1,m2,m3, Eij) result(tau) ! nopy
+
+      implicit none
+      real(kind=dp), intent(in) :: eps(3,3), n, m1(3),m2(3),m3(3), Eij(6)
+      real(kind=dp)             :: tau(3,3), lami(6), gam, Gij(6,3,3), Ji(6)
+
+      call rheoparams_ortho(Eij, n, lami, gam)
+      call rheostructs_ortho(eps,m1,m2,m3, 'R', Gij, Ji)
+      lami(1:3) = 4.0d0/3 * lami(1:3)/gam
+      lami(4:6) =       2 * 1/lami(4:6)
+      tau = sinn13(lami*Ji, Gij)
+  end
+  
+  function etaij_GOLF(a2)
+        ! Shorthand for the *relative* viscosity matrix model of Elmer/Ice GOLF
+        real(kind=dp), intent(in) :: a2(3,3)
+        real(kind=dp)             :: etaij_GOLF(6,6)
+
+        etaij_GOLF = Cmat_GOLF_dimless(a2)
+  end
+
+  !-------------------
+  ! STRUCTURE TENSORS
+  !-------------------
+
+  function a4_IBOF(a2) 
+
+      implicit none
+      
+      real(kind=dp), intent(in) :: a2(3,3)
+      real(kind=dp)             :: a4_IBOF(3,3,3,3)
+      real(kind=dp)             :: ae2(6), ae4_IBOF(9)
+      
+      ! IBOF routine assumes dimension ae2(6), but ae2-methods assume ae2(5)
+      ae2(1)=a2(1,1)
+      ae2(2)=a2(2,2)
+      ae2(3)=a2(3,3)
+      ae2(4)=a2(1,2)
+      ae2(5)=a2(2,3)
+      ae2(6)=a2(1,3)
+      
+      call IBOF(ae2, ae4_IBOF)
+      a4_IBOF = ae4_to_a4(a2_to_ae2(a2), ae4_IBOF)
+  end
+
+  function a2_to_ae2(a2) result(ae2) ! nopy
+
+      implicit none
+      
+      real(kind=dp), intent(in) :: a2(3,3)
+      real(kind=dp)             :: ae2(5)
+      
+      ae2 = 0.0
+      
+      ae2(1) = a2(1, 1)
+      ae2(2) = a2(2, 2)
+      ae2(3) = a2(1, 2)
+      ae2(4) = a2(2, 3)
+      ae2(5) = a2(1, 3)
+  end
+
+  function a4_to_ae4(a4) result(ae4) ! nopy
+
+      !* 1111, 2222, 1122, 1123, 2231, 1131, 1112, 2223, 2212
+      
+      implicit none
+      
+      real(kind=dp), intent(in) :: a4(3,3,3,3)
+      real(kind=dp)             :: ae4(9)
+      
+      ae4 = 0.0 ! init
+      
+      ae4(1) = a4(1,1,1,1)
+      ae4(2) = a4(2,2,2,2)
+      ae4(3) = a4(1,1,2,2)
+      ae4(4) = a4(1,1,2,3)
+      ae4(5) = a4(1,2,2,3)
+      ae4(6) = a4(1,1,1,3)
+      ae4(7) = a4(1,1,1,2)
+      ae4(8) = a4(2,2,2,3)
+      ae4(9) = a4(1,2,2,2)
+  end
+
+    function ae2_to_a2(ae2) result(a2) ! nopy
+
+        implicit none
+
+        real(kind=dp), intent(in) :: ae2(5)
+        real(kind=dp)             :: a2(3,3)
+
+        a2 = 0
+
+        !*  (a_1    a_3         a_5)
+        !*  (a_3    a_2         a_4)
+        !*  (a_5    a_4   1-a_1-a_2)
+
+        a2(1, 1) = ae2(1)
+        a2(2, 2) = ae2(2)
+        a2(3, 3) = 1.0 - ae2(1) - ae2(2)
+        a2(1, 2) = ae2(3)
+        a2(2, 1) = ae2(3)
+        a2(3, 2) = ae2(4)
+        a2(2, 3) = ae2(4)
+        a2(3, 1) = ae2(5)
+        a2(1, 3) = ae2(5)
+
+    end
+
+    function ae4_to_a4(ae2, ae4) result(a4) ! nopy
+
+        implicit none
+
+        real(kind=dp), intent(in) :: ae2(5), ae4(9)
+        Real(kind=dp)             :: a4(3,3,3,3)
+
+        a4 = 0 
+
+        a4(1,1,1,1) = ae4(1)
+        a4(2,2,2,2) = ae4(2)
+        a4(1,1,2,2) = ae4(3)
+        a4(1,1,2,3) = ae4(4)
+        a4(1,2,2,3) = ae4(5)
+        a4(1,1,1,3) = ae4(6)
+        a4(1,1,1,2) = ae4(7)
+        a4(2,2,2,3) = ae4(8)
+        a4(1,2,2,2) = ae4(9)
+
+        ! The rest of the 'quadrant'
+        a4(1,1,3,3) = ae2(1) - ae4(1) - ae4(3)
+        a4(1,2,3,3) = ae2(3) - ae4(7) - ae4(9)
+        a4(1,3,3,3) = ae2(5) - ae4(6) - ae4(5)
+        a4(2,3,3,3) = ae2(4) - ae4(4) - ae4(8)
+        ! These are somehow incorrect...
+        a4(2,2,3,3) = ae2(2) - ae4(2) - ae4(3)
+        a4(3,3,3,3) = 1.0 - 2.0 * ae2(1) - 2.0 * ae2(2) + 2.0 * ae4(3) + ae4(1) + ae4(2)
+        ! But we can use the partial traces instead
+
+        a4(1,1,2,1) = a4(1,1,1,2)  ! Singles
+        a4(1,2,1,1) = a4(1,1,1,2)
+        a4(2,1,1,1) = a4(1,1,1,2)
+
+        a4(1,1,3,1) = a4(1,1,1,3)
+        a4(1,3,1,1) = a4(1,1,1,3)
+        a4(3,1,1,1) = a4(1,1,1,3)
+
+        a4(2,2,3,2) = a4(2,2,2,3)
+        a4(2,3,2,2) = a4(2,2,2,3)
+        a4(3,2,2,2) = a4(2,2,2,3)
+
+        a4(2,2,2,1) = a4(1,2,2,2)
+        a4(2,2,1,2) = a4(1,2,2,2)
+        a4(2,1,2,2) = a4(1,2,2,2)
+
+        a4(3,3,3,2) = a4(2,3,3,3)
+        a4(3,3,2,3) = a4(2,3,3,3)
+        a4(3,2,3,3) = a4(2,3,3,3)
+
+        a4(3,3,3,1) = a4(1,3,3,3)
+        a4(3,3,1,3) = a4(1,3,3,3)
+        a4(3,1,3,3) = a4(1,3,3,3)
+
+        a4(1,2,1,2) = a4(1,1,2,2)  ! Doubles
+        a4(2,1,1,2) = a4(1,1,2,2)
+        a4(1,2,2,1) = a4(1,1,2,2)
+        a4(2,2,1,1) = a4(1,1,2,2)
+        a4(2,1,2,1) = a4(1,1,2,2)
+
+        a4(1,3,1,3) = a4(1,1,3,3)
+        a4(3,1,1,3) = a4(1,1,3,3)
+        a4(1,3,3,1) = a4(1,1,3,3)
+        a4(3,3,1,1) = a4(1,1,3,3)
+        a4(3,1,3,1) = a4(1,1,3,3)
+
+        a4(2,3,2,3) = a4(2,2,3,3)
+        a4(3,2,2,3) = a4(2,2,3,3)
+        a4(2,3,3,2) = a4(2,2,3,3)
+        a4(3,3,2,2) = a4(2,2,3,3)
+        a4(3,2,3,2) = a4(2,2,3,3)
+
+        a4(1,2,1,3) = a4(1,1,2,3) ! Triples
+        a4(2,1,1,3) = a4(1,1,2,3)
+        a4(1,1,3,2) = a4(1,1,2,3)
+        a4(1,3,1,2) = a4(1,1,2,3)
+        a4(3,1,1,2) = a4(1,1,2,3)
+        a4(1,2,3,1) = a4(1,1,2,3)
+        a4(1,3,2,1) = a4(1,1,2,3)
+        a4(3,2,1,1) = a4(1,1,2,3)
+        a4(3,1,2,1) = a4(1,1,2,3)
+        a4(2,3,1,1) = a4(1,1,2,3)
+        a4(2,1,3,1) = a4(1,1,2,3)
+
+        a4(2,2,1,3) = a4(1,2,2,3)
+        a4(2,1,2,3) = a4(1,2,2,3)
+        a4(2,2,3,1) = a4(1,2,2,3)
+        a4(2,3,2,1) = a4(1,2,2,3)
+        a4(3,2,2,1) = a4(1,2,2,3)
+        a4(2,1,3,2) = a4(1,2,2,3)
+        a4(2,3,1,2) = a4(1,2,2,3)
+        a4(3,2,1,2) = a4(1,2,2,3)
+        a4(3,1,2,2) = a4(1,2,2,3)
+        a4(1,3,2,2) = a4(1,2,2,3)
+        a4(1,2,3,2) = a4(1,2,2,3)
+
+        a4(2,3,3,1) = a4(1,2,3,3)
+        a4(3,2,3,1) = a4(1,2,3,3)
+        a4(3,3,2,1) = a4(1,2,3,3)
+        a4(1,3,3,2) = a4(1,2,3,3)
+        a4(3,1,3,2) = a4(1,2,3,3)
+        a4(3,3,1,2) = a4(1,2,3,3)
+        a4(3,1,2,3) = a4(1,2,3,3)
+        a4(1,3,2,3) = a4(1,2,3,3)
+        a4(3,2,1,3) = a4(1,2,3,3)
+        a4(2,3,1,3) = a4(1,2,3,3)
+        a4(2,1,3,3) = a4(1,2,3,3)
+
+    end
+  
+
+  function Cmat_GOLF_dimless(a2) result(C)
+  
+      implicit None
+      
+      real(kind=dp), intent(in)  :: a2(3,3)
+      real(kind=dp)              :: C(6,6), ae2(6)
+      real(kind=dp)              :: fabricGrid(4878)!, invn, ss
+      REAL(KIND=dp)              :: ai(3), Angle(3)
+      integer, parameter         :: dim=3
+
+      ae2(1) = a2(1, 1)
+      ae2(2) = a2(2, 2)
+      ae2(3) = a2(3, 3)
+      ae2(4) = a2(1, 2)
+      ae2(5) = a2(2, 3)
+      ae2(6) = a2(1, 3)
+
+      include "tabulated_vpsc/040010010.f90" ! beta = 0.04, gamma = 1
+      CALL R2Ro(ae2,dim,ai,Angle)
+      CALL OPILGGE_ai_nl(ai,Angle,FabricGrid,C)
+      
+      ! *** Currently ***
+      !     StressVec = eta0 * matmul(etaij, StrainRateVec), where StrainRateVec = [exx,eyy,ezz, 2exy,2eyz,2exz]
+      
+      !*** Change so that ***
+      !     StressVec = 2*eta0 * matmul(etaij, StrainRateVec), where StrainRateVec = [exx,eyy,ezz, exy,eyz,exz]
+      
+      C(1:3,1:3) = C(1:3,1:3)/2
+      
+  end
+  
+  
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!      
+!!! Original Elmer/Ice code 
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+
 
 !%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
@@ -73,7 +614,7 @@
 !      Voigt notation as in ELMER
 !
 
-       Subroutine ViscGene(eta6,Angle,eta36)
+       Subroutine ViscGene(eta6,Angle,eta36) ! nopy
        Implicit None
        Real(kind=dp), Intent(in), Dimension(3) :: Angle    ! Euler Angles        
        Real(kind=dp), Intent(in), Dimension(6) :: Eta6     ! 6 Viscosities of the
@@ -173,7 +714,7 @@
 !   sens =-1 : tri des visc apres calcul avec k1 < k2 < k3 
 !
 !
-       Subroutine triki(ki0,ki,visc,ordre,sens)
+       Subroutine triki(ki0,ki,visc,ordre,sens) ! nopy
        implicit none
        
        Real(kind=dp), Dimension(3) ::  ki0,ki
@@ -228,7 +769,7 @@
 !
 !ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
 !
-      Function InterP(t,x,Q)
+      Function InterP(t,x,Q) ! nopy
 !
       Implicit None
       Real(kind=dp), Dimension(3) :: x,Q
@@ -262,7 +803,7 @@
 !                   x1        x2       x3
 !ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
 !
-      Function InterQ9(x,y,xi,yi,Q)
+      Function InterQ9(x,y,xi,yi,Q) ! nopy
 !
       Implicit None
       Real(KIND=dp), Dimension(3) ::  xi,yi,a
@@ -296,7 +837,7 @@
 !         as in Elmer
 !
        
-       Subroutine OPILGGE_ai_nl(ai,Angle,etaI,eta36)
+       Subroutine OPILGGE_ai_nl(ai,Angle,etaI,eta36) ! nopy
        
        Implicit None
        Real(kind=dp), Intent(in), Dimension(3) :: ai       ! Texture parameters 
@@ -345,7 +886,7 @@
 !ccccc 									cccc      
 !ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc       
        
-       Subroutine ViscMat_ai(ai0,eta6,etaI)
+       Subroutine ViscMat_ai(ai0,eta6,etaI) ! nopy
        
        Implicit None
        Real(kind=dp), Intent(in), Dimension(3) :: ai0
@@ -448,9 +989,7 @@
 !  of the second order orientation tensor (a2)
 !   using lapack DGEEV lapack routine
 !--------------------------------------------------------
-      subroutine R2Ro(a2,dim,ai,Euler)
-
-      use header    ! types d'Elmer
+      subroutine R2Ro(a2,dim,ai,Euler) ! nopy
 
       implicit none
 
@@ -497,4 +1036,4 @@
       RETURN
       END
 
-      End Module Golf
+End Module golf

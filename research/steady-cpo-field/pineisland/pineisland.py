@@ -1,5 +1,4 @@
-#!/usr/bin/python3
-# N. Rathmann <rathmann@nbi.ku.dk>, 2024-
+# N. M. Rathmann <rathmann@nbi.ku.dk>, 2024-
 
 import numpy as np
 import os, sys
@@ -44,8 +43,9 @@ scpo.kw_MODF = dict(
 
 problem_LROT  = dict(name='LROT',      T=None, bcs=[[1,scpo.bc_isotropic],])
 problem_altbc = dict(name='altbc',     T=None, bcs=[[1,scpo.bc_zsinglemax],])
-problem_DDRX  = dict(name='LROT+DDRX', T=np.linspace(-40, -15, 4), AQ_DDRX = (1.91e7, 3.36e4), bcs=problem_LROT['bcs'])
-numerics      = dict(L=8, nu_orimul=0.8, nu_real=3e-4, nu_realmul=[50,20,12,8])
+problem_DDRX  = dict(name='LROT+DDRX', T=-15, AQ_DDRX = (1.91e7, 3.36e4), bcs=problem_LROT['bcs'])
+
+numerics = dict(L=6, orireg_nu_mul=0.8, pcont=[0.1, 0.3, 0.6, 1], realreg_type='uniform', realreg_nu=3e-4)
 
 ### Run requested task
 
@@ -62,6 +62,8 @@ if sys.argv[1] == 'solve-LROT':
     scpo.plot_results(problem_LROT, numerics)
 
 if sys.argv[1] == 'solve-DDRX':
+    realreg_nu_mul = 5
+    numerics['realreg_nu'] *= realreg_nu_mul
     scpo.solve(problem_DDRX, numerics)
     scpo.plot_results(problem_DDRX, numerics)
 

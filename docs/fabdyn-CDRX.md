@@ -18,11 +18,6 @@ $$
 
 where $\Lambda$ is the CDRX rate-factor magnitude that depends on temperature, stress, strain-rate, etc. ([Richards et al., 2021](https://doi.org/10.1016/j.epsl.2020.116718)).
 
-!!! warning "Limited use"
-
-    Notice that this model is currently only relevant to slip-system normals. 
-    The model is therefore not yet useful for e.g. olivine. 
-
 ### Matrix model 
 
 The corresponding effect on the continuous distribution function is 
@@ -33,11 +28,11 @@ $$
 \frac{\mathrm{D} {\bf s}}{\mathrm{D} t} = {\bf M_{\mathrm{CDRX}}} \cdot {\bf s} .
 $$
 
-![](https://raw.githubusercontent.com/nicholasmr/specfab/main/demo/fabric-evolution/animation-CDRX.gif){: style="width:610px"}
+![](snippets/dynamics/fabric-evolution-CDRX.gif){: style="width:580px"}
 
 ### 📝 Code example 
 
 ```python
---8<-- "docs/snippets/fabdyn-CDRX.py"
+--8<-- "docs/snippets/dynamics/fabdyn-CDRX.py"
 ```
 

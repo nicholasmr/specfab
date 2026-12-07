@@ -1,6 +1,6 @@
-# Nicholas Rathmann <rathmann@nbi.ku.dk> 2024
+# N. M. Rathmann <rathmann@nbi.ku.dk>, 2024-
 
-import sys, os, copy, code # code.interact(local=locals())
+#import sys, os, copy, code # code.interact(local=locals())
 import numpy as np
 from scipy.spatial.transform import Rotation as R
 
@@ -9,12 +9,9 @@ import matplotlib.gridspec as gridspec
 import matplotlib.cm as cm
 import cmasher as cmr
 
-from specfabpy import specfab as sf
-from specfabpy import constants as sfconst
-from specfabpy import common as sfcom
+from specfabpy import state, moments, parameters, viscoplastic as vp
+from specfabpy.integrate import lagrangianparcel
 from specfabpy import plotting as sfplt
-from specfabpy import integrator as sfint
-
 FS = sfplt.setfont_tex(fontsize=9.5)
 FSSMALL = FS
 
@@ -24,21 +21,21 @@ FSSMALL = FS
 
 nglen = 3
 Aglen = 3.5e-26 # A(T=-25 deg.)
-grain_params = sfconst.ice['viscoplastic']['linearL10'] # Optimal n'=1 (lin) grain parameters (Rathmann et al., 2024)
+grain_params = parameters.ice['viscoplastic']['LTS10'] # Optimal n'=1 (lin) grain parameters (Rathmann et al., 2024)
 
 #----------------------
 # Initialize model
 #----------------------
 
 L = 10
-lm, nlm_len = sf.init(L)
+lm, nlm_len = state.get_lm(L)
 
 # Uniaxial compression fabric as reference fabric state
 Nt = 200
-kwargs_LROT = dict(iota=1, Gamma0=None, nu=1) #      
+kwargs_LROT = dict(iota=1, Gamma0=None, nu_mul=1)
 DK = dict(type='ps', q=+0, tau=+1, axis=1)
 strain_target = -0.95 # simulate parcel deformation until this target strain
-nlm_uc, F_uc, time_uc, ugrad_uc = sfint.lagrangianparcel(sf, DK, strain_target, Nt=Nt, **kwargs_LROT)
+nlm_uc, F_uc, time_uc, ugrad_uc = lagrangianparcel(DK, strain_target, L, Nt=Nt, **kwargs_LROT)
 nlm0 = nlm_uc[-1,:] # reference fabric
 
 #----------------------
@@ -59,18 +56,18 @@ D_EIE   = np.zeros((N,3,3))
 
 nlm = np.zeros((N,nlm_len), dtype=np.complex64)
 
-mi, _ = sfcom.eigenframe(sf.a2(nlm0), modelplane='xy') # are nothing but x,y,z vectors
-Eij = sf.Eij_tranisotropic(nlm0, *mi, *grain_params)
-print(mi, Eij)
+mi, _ = state.a2_to_eig(moments.a2(nlm0), 'xy') # are nothing but x,y,z vectors
+Ei = vp.Ei_tiso(nlm0, *mi, *grain_params)
+print(mi, Ei)
     
 for kk, co in enumerate(crossover):
     tau = (1-co)*tau1 + co*tau2
-    D_orth[kk,:,:] = sf.rheo_fwd_orthotropic(tau, Aglen, nglen, *mi, Eij)
-    D_glen[kk,:,:] = sf.rheo_fwd_isotropic(tau, Aglen, nglen)
-    E_CAFFE = sf.E_CAFFE(nlm0, tau, *sfconst.ice['viscoplastic']['CAFFE'])
-    E_EIE   = sf.E_EIE(D_orth[kk,:,:], nglen, nlm0, *mi, *grain_params)
-    D_CAFFE[kk,:,:] = sf.rheo_fwd_isotropic(tau, E_CAFFE*Aglen, nglen)
-    D_EIE[kk,:,:]   = sf.rheo_fwd_isotropic(tau,   E_EIE*Aglen, nglen)
+    D_orth[kk,:,:] = vp.fwdrheo_ortho(tau, Aglen, nglen, *mi, Ei)
+    D_glen[kk,:,:] = vp.fwdrheo_iso(tau, Aglen, nglen)
+    E_CAFFE = vp.E_CAFFE(nlm0, tau, *parameters.ice['viscoplastic']['CAFFE'])
+    E_EIE   = vp.E_EIE(D_orth[kk,:,:], nglen, nlm0, *mi, *grain_params)
+    D_CAFFE[kk,:,:] = vp.fwdrheo_iso(tau, E_CAFFE*Aglen, nglen)
+    D_EIE[kk,:,:]   = vp.fwdrheo_iso(tau,   E_EIE*Aglen, nglen)
 
 ### Normalize 
 norm = np.sqrt(np.einsum('kij,kji->k', D_glen, D_glen)/2)
@@ -105,13 +102,13 @@ lw=1.25
 
 c = sfplt.c_dred
 kwargs = dict(c=c, lw=lw,)
-ax.plot(X[[0,-1]], [Eij[5]]*2, ls=':',  **kwargs)
-ax.plot(X[[0,-1]], [Eij[0]]*2, ls=':',  **kwargs)
-#ax.plot(X[[0,-1]], [Eij[1]]*2, ls='--', **kwargs)
+ax.plot(X[[0,-1]], [Ei[5]]*2, ls=':',  **kwargs)
+ax.plot(X[[0,-1]], [Ei[0]]*2, ls=':',  **kwargs)
+#ax.plot(X[[0,-1]], [Ei[1]]*2, ls='--', **kwargs)
 kwargs = dict(c=c, ha='center', va='center', \
     bbox=dict(facecolor='white', edgecolor='none', boxstyle='square,pad=.21'), clip_on=True, zorder=2)
-ax.text(0.4,   Eij[5], r'$E_{12}$', **kwargs)
-ax.text(0.4, Eij[0]+0.125, r'$E_{11}$', **kwargs)
+ax.text(0.4,   Ei[5], r'$E_{12}$', **kwargs)
+ax.text(0.4, Ei[0]+0.125, r'$E_{11}$', **kwargs)
 
 kwargs = dict(lw=lw, color='k', zorder=3)
 ax.plot(X, D_orth[:,x,y], '-', label=r'$\dot{\epsilon}_{xy}$ Orthotropic', **kwargs)

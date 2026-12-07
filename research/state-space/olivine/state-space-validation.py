@@ -1,4 +1,4 @@
-# N. M. Rathmann <rathmann@nbi.ku.dk>, 2022-2024
+# N. M. Rathmann <rathmann@nbi.ku.dk>, 2022-
 
 """
 CPO state-space diagram comparing model trajectories to data
@@ -7,7 +7,6 @@ CPO state-space diagram comparing model trajectories to data
 # works with pip3 install matplotlib==3.7
 
 import sys, os, copy, code # code.interact(local=locals())
-
 import numpy as np
 import pickle
 import scipy
@@ -25,10 +24,8 @@ sys.path.insert(0, '..')
 from localheader import *
 from experiments import * # experiment definitions (data structures for experiment files, etc.)
 
-from specfabpy import specfab as sf
-from specfabpy import discrete as sfdsc
-from specfabpy import integrator as sfint
-from specfabpy import statespace as sfsp
+from specfabpy import parameters, constants as sfconst, utils, state, moments
+from specfabpy.integrate import lagrangianparcel
 from specfabpy import plotting as sfplt
 FS = sfplt.setfont_tex(fontsize=12)
 FSLEG = FS-0.75
@@ -53,10 +50,12 @@ PLOT_ODF_INSETS = 1
 
 Nt = 200 # Number of specfab integration steps
 
-RESX = RESY = 200 if DEBUG else 500
-
 L = 20
-lm, nlm_len = sf.init(L) 
+lm, nlm_len = state.get_lm(L) 
+
+RESX = RESY = 2*100
+xlims, ylims = [-1.35,2.55], [-1.35,3.5]
+sp = utils.StateSpace(xlims, ylims, RESX, RESY)
     
 #--------------------
 # Experimental data to plot
@@ -78,14 +77,14 @@ mrk = ['d','s','o','o', 'X'] # should be same as in J-index-validation.py plot
 #--------------------
 
 def integrate_model(nlm0, modtype, Mtype='LROT', Nt=Nt):
-    iota = zeta = Gamma0 = Lambda = nu = None
-    if Mtype == 'LROT': zeta, nu = 0, 1
-    if modtype == 'uc': mod, target = dict(type='ps', axis=2, T=+1, r=0), -0.99
-    if modtype == 'ue': mod, target = dict(type='ps', axis=2, T=-1, r=0), 10
-    kwargs = dict(Nt=Nt, nlm0=nlm0, zeta=zeta, Gamma0=Gamma0, Lambda=Lambda, nu=nu)
-    nlm, F, *_ = sfint.lagrangianparcel(sf, mod, target, iota=+1, **kwargs)
-    blm, F, *_ = sfint.lagrangianparcel(sf, mod, target, iota=-1, **kwargs)
-    strain_ij = np.array([sf.F_to_strain(F[nn,:,:]) for nn in np.arange(Nt)]) # strain_ij tensor
+    iota = Gamma0 = Lambda = nu = None
+    if Mtype == 'LROT': nu = 1
+    if modtype == 'uc': mod, target = dict(type='ps', axis=2, tau=+1, q=0), -0.99
+    if modtype == 'ue': mod, target = dict(type='ps', axis=2, tau=-1, q=0), 10
+    kwargs = dict(Nt=Nt, nlm0=nlm0, Gamma0=Gamma0, Lambda=Lambda, nu_mul=nu)
+    nlm, F, *_ = lagrangianparcel(mod, target, L, iota=+1, **kwargs)
+    blm, F, *_ = lagrangianparcel(mod, target, L, iota=-1, **kwargs)
+    strain_ij = np.array([kinematics.F_to_strain(F[nn,:,:]) for nn in np.arange(Nt)]) # strain_ij tensor
     strainzz = strain_ij[:,2,2] # vertical strain
     pickle.dump([blm, nlm, strainzz, lm, nlm_len], open(pfile(modtype), "wb"))
     #return blm, nlm, strainzz
@@ -119,7 +118,7 @@ ms  = mse # data points
 mew = 1.5 # marker edge width
 
 def plot_trajectory(ax, xlm, strainzz, cmap, cnorm, lw=2, ls='-'):
-    x, y = np.real(xlm[:,sf.I20]), np.real(xlm[:,sf.I40])
+    x, y = np.real(xlm[:,sfconst.I20]), np.real(xlm[:,sfconst.I40])
     if ls != '-':
         f = scipy.interpolate.interp1d(x,y, bounds_error=False)
         xnew = np.linspace(0,-1.2, 20) if np.amin(x) < -0.1 else np.linspace(0, 2.3, 35)
@@ -142,11 +141,9 @@ for ii in rng:
 
     scale = 4
     fig = plt.figure(figsize=(0.95*scale,0.7*scale))
-#    ax = plt.gca()
     ax = plt.subplot(111)
     plt.subplots_adjust(left=0.13, bottom=0.19, right=0.99, top=0.98, wspace=0, hspace=0)
     
-#    ax.patch.set_facecolor('white')
     pp1 = plt.Rectangle((-2,-2), 10, 10, color='w') 
     ax.add_patch(pp1) 
     
@@ -156,16 +153,17 @@ for ii in rng:
     cmap = cmc.batlow_r if IS_UC else cmc.glasgow 
     cmax_ue = 3
     cnorm = plt.Normalize(-1, 0) if IS_UC else plt.Normalize(0, cmax_ue)
-    
-    xlims, ylims = [-1.35,2.55], [-1.35,3.5]
+
     sc = np.diff(ylims)/np.diff(xlims)
 
     ### Determine valid subspace
 
-    isvalid, x,y = sfsp.nlm_isvalid_grid(xlims, ylims, RESX, RESY)
-    C = statespace_shading(nlm_uc, nlm_ue, x, y, isvalid, shade_circle=False)
-    im = ax.imshow(C, aspect='auto', extent=[np.amin(xlims), np.amax(xlims), np.amin(ylims), np.amax(ylims)], origin='lower', zorder=1)
-
+    sp.setup_axis(ax, xlabel=r'$\hat{%s}_2^0$'%(axname), ylabel=r'$\hat{%s}_4^0$'%(axname), ylabelpad=-2, minorticks=False, fontsize=FS)
+    sp.set_mask_shading(shade_circle=False) 
+    sp.plot_mask(ax)
+    sp.plot_endmembers(ax, FSANNO, ms=7.5, dy0=0.075, show_circle=False, isolbl_above=True, dx0_planar=0.02, c_planar=sp.c_planar, c_pole=sp.c_pole)
+    #sfsp.plot_nlm_cases(ax, FSANNO, ms=7.5, show_circle=False, dy0=0.075, dx0_pole=-0.09,  isolbl_above=True)
+    
     #--------------------
     # Construct plot
     #--------------------
@@ -184,7 +182,7 @@ for ii in rng:
     if ii==2: xlm_sdm, strainzz_sdm = blm_ue, strainzz_ue
     if ii==3: xlm_sdm, strainzz_sdm = nlm_ue, strainzz_ue
 
-###
+    ###
 
     line_sdm = plot_trajectory(ax, xlm_sdm, strainzz_sdm, cmap, cnorm)
     
@@ -200,34 +198,21 @@ for ii in rng:
     ri = 1 if axname=='b' else 2 # crystallographic axis number
     xlm_drex, F = load_drex_run(drexexp, ri, normalize=True)
 
-    strain_ij = np.array([sf.F_to_strain(F[nn,:,:]) for nn in np.arange(len(xlm_drex))]) # strain_ij tensor
+    strain_ij = np.array([kinematics.F_to_strain(F[nn,:,:]) for nn in np.arange(len(xlm_drex))]) # strain_ij tensor
     strainzz_drex = strain_ij[:,2,2]
     lines_drex = plot_trajectory(ax, xlm_drex, strainzz_drex, cmap, cnorm, lw=3, ls='dotted')
 
     ### Labels
         
-    sfsp.plot_nlm_cases(ax, FSANNO, ms=7.5, show_circle=False, dy0=0.075, dx0_unidir=-0.09, dx0_planar=0.02, isolbl_above=True)
-
     kwargs_lbl = dict(ha='center', fontsize=FSANNO)
-    ax.text(+0.300/norm, +0.150/norm, '{\\bf Single maximum}', color=sfsp.c_unidir, rotation=40, **kwargs_lbl)
-    ax.text(-0.170/norm, +0.11/norm, '{\\bf Girdle}', color=sfsp.c_planar, rotation=-40, **kwargs_lbl)
+    ax.text(+0.300/norm, +0.150/norm, '{\\bf Single maximum}', color=sp.c_pole, rotation=40, **kwargs_lbl)
+    ax.text(-0.170/norm, +0.11/norm, '{\\bf Girdle}', color=sp.c_planar, rotation=-40, **kwargs_lbl)
 #    ax.text(-0.250/norm, -0.320/norm, '{\\bf Unphysical}\n{\\bf eigenvalues}', color=sfplt.c_dgray, rotation=0, **kwargs_lbl)
     
     legkwargs = {'handlelength':1.6, 'framealpha':1.0, 'fancybox':False, 'handletextpad':0.4, 'borderpad':0.37, 'edgecolor':'k'}
     leg_model = ax.legend([line_sdm,lines_drex], ['SDM','D-Rex'], loc=2, bbox_to_anchor=(0.0,1.03), ncol=2, columnspacing=1.3, fontsize=FSLEG, frameon=False, **legkwargs)
     
     ### Experimental data points
-
-    correlations = []
-
-    for expr in experiments:
-        fcorr = "observed-states/%s.p"%(expr['path']) 
-        print('=== Loading correlations: %s ==='%(fcorr))
-        corr = pickle.load(open(fcorr, "rb"))
-        corr['%s20'%(axname)] /= norm # Normalization
-        corr['%s40'%(axname)] /= norm
-        corr['%s60'%(axname)] /= norm
-        correlations.append(corr) 
 
     handles = []
     titles  = []
@@ -236,13 +221,9 @@ for ii in rng:
         if IS_UC and expr['type'] != 'uc': continue
         if IS_UE and expr['type'] != 'ue': continue
         
-        x = correlations[jj]['%s20'%(axname)]
-        y = correlations[jj]['%s40'%(axname)]
-#        if expr['type']=='ss':  mrk = 's'
-#        if expr['type']=='ue':  mrk = '^'
-#        if expr['type']=='uc':  mrk = 'd'
-#        if expr['type']=='ucw': mrk = 's'
-#        if expr['type']=='cc':  mrk = 'X'
+        corr = load_olivine_experiment(expr)
+        x = np.array(corr['%s20'%(axname)])
+        y = np.array(corr['%s40'%(axname)])
         fillstyle = 'none' if expr['path'] != 'Boneh_etal_2014' else 'full'
         strainzz = np.array(expr['Fzz']) - 1
         for kk in range(len(x)):
@@ -290,16 +271,6 @@ for ii in rng:
             # Plot ODF
             sfplt.plotODF(ODF['xlm']*norm, lm, axin, cmap=ODF['cmap'], lvlset=(np.linspace(0.1,ODF['lvlmax'],7), lambda x,p:'%.1f'%x), showcb=False, nchunk=0)
 
-    ### Limits, ticks, axis labels
-
-    plt.sca(ax)
-    
-    plt.xlabel(r'$\hat{%s}_2^0$'%(axname))
-    plt.ylabel(r'$\hat{%s}_4^0$'%(axname), labelpad=-2)
-
-    plt.xlim(xlims)
-    plt.ylim(ylims)
-
     ### Save figure
 
     fout = 'texplots/%s-%i.pdf'%(SELFNAME, ii)
@@ -308,4 +279,3 @@ for ii in rng:
     plt.close()
     
 os.system('cd texplots; pdflatex state-space-validation.tex; cd ..;')
-

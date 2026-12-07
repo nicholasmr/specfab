@@ -85,12 +85,12 @@ $$
 
 where ${\bf M_{\mathrm{LROT}}}(\iota)$ is given analytically in [Rathmann et al. (2021)](https://doi.org/10.1017/jog.2020.117).
 
-![](https://raw.githubusercontent.com/nicholasmr/specfab/main/demo/fabric-evolution/animation-LROT.gif){: style="width:610px"}
+![](snippets/dynamics/fabric-evolution-LROT.gif){: style="width:580px"}
 
 
 ### 📝 Code example
 
 ```python
---8<-- "docs/snippets/fabdyn-LROT.py"
+--8<-- "docs/snippets/dynamics/fabdyn-LROT.py"
 ```
 
