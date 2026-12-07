@@ -37,12 +37,12 @@ problem = dict(
     
     ### Solve for: lattice rotation + DDRX + advection
     # - If DDRX cannot be neglected, the rate of DDRX is calculated provided the ice temperature and strain rate fields
-    # - The rate of DDRX is parameterized using the lab-calibrated temperature activation function of Lilien et al. (2023) (can be changed)
     # - The temperature field T is assumed constant (can be changed)
     # - The solver works by gradually approaching the nonlinear LROT+DDRX solution by starting out assuming no DDRX, then 
     #   gradually increasing the temperature in discrete steps until reaching the desired temperature 
-#    name = 'LROT+DDRX', 
-#    T    = np.linspace(-40, -15, 4), # Steps of increasing temperatures used to converge on solution for -15C
+#    name    = 'LROT+DDRX', 
+#    T       = -15,              # uniform ice temperature
+#    AQ_DDRX = (1.91e7, 3.36e4), # lab-calibrated temperature activation of DDRX by Lilien et al. (2023)
     
     ### Boundary conditions (BCs)
     # - BCs are given as a list of mesh "Physical Line" IDs (see mesh.geo) and the CPO state to be imposed there
@@ -56,21 +56,23 @@ numerics = dict(
     # - For most cases L>=8 should be sufficient, but setting L>=12 might require too many resources on laptop hardware
     L = 8,
     
-    ### S^2 (orientation space) regularization multiplier
-    # - Multiplier of the strength of the default orientation space (S^2) regularization
-    # - In general, this *should* be nu_orimul >= 0.8
-    nu_orimul  = 0.8,
+    ### Orientation space regularization multiplier
+    # - Multiplier of the strength of the default orientation space regularization
+    # - In general this should be >= 0.8
+    orireg_nu_mul  = 0.8,
     
-    ### R^3 (real space) regularization strength
+    ### Real space regularization strength
     # - Free parameter that *must* be adjusted for the specific problem/domain
     # - If set too small the solver will hang (not converge), whereas if too large the CPO field will become unphysically smooth
-    nu_real = 0.3e-3, 
+    realreg_nu = 0.3e-3, 
 
-    ### R^3 (real space) regularization multiplier *for DDRX-activated problems*
-    # - List of successively weaker R^3 regularization multipliers, used to converge on the DDRX-activated solution
-    # - DDRX requires in general stronger regularization (i.e., nu_realmul > 1)
-    nu_realmul = [50,20,12,8] 
+    ### Nonlinear ramp (parameter continuation; pcont)
+    # - ramp values for solving DDRX-activated problem (increasingly turn up DDRX by this factor)
+    pcont=[0.1, 0.3, 0.6, 1],
 )
+
+if problem['T'] is not None: 
+    numerics['realreg_nu'] *= 5 # Strong DDRX typically requires stronger real-space regularization
 
 ### Run the solver and dump solution (may take a few minutes depending on problem size)
 if SOLVE: scpo.solve(problem, numerics)
@@ -138,7 +140,7 @@ kw_save = dict(dpi=150, pad_inches=0.1, bbox_inches='tight')
 
 coords,cells, ux,uy,umag,epsE, S,B,H,mask = scpo.npinputs()
 coords,cells, mi,lami,E_CAFFE = scpo.npsolution(problem['name'])
-triang = scpo.triang(coords, cells, mapscale=mapscale)
+triang = scpo.get_triang(coords, cells, mapscale=mapscale)
 
 ### Velocities
 
@@ -162,16 +164,16 @@ plt.savefig('%s-epsE.png'%(domain['name']), **kw_save)
 
 fig, ax = newfig(probname=problem['name'])
 lvls = np.arange(0, 0.8+.01, 0.1)
-dlam = abs(lami[:,0] - lami[:,1]) # eigenvalues 1 and 2 are the largest and smallest in-model-plane eigenvalues
+dlam = abs(lami[0] - lami[1]) # eigenvalues 1 and 2 are the largest and smallest in-model-plane eigenvalues
 cs = ax.tricontourf(triang, dlam, levels=lvls, extend='max', cmap='Blues')
 hcb = plt.colorbar(cs, cax=newcax(ax))
 hcb.set_label(r'$\Delta\lambda$')
 
 # Quiver principal horizontal eigenvector
-meshpts = (coords[0,:], coords[1,:])
+meshpts = (coords[0], coords[1])
 xv, yv = np.linspace(scpo.x0, scpo.x1, 15)[1:-1], np.linspace(scpo.y0, scpo.y1, 15)[1:-1]
 x, y = np.meshgrid(xv, yv, indexing='xy')
-m1 = mi[:,0,:] # principal horizontal eigenvector
+m1 = mi[0] # principal horizontal eigenvector
 m1x = griddata(meshpts, m1[:,0].flatten(), (x, y), method='linear', fill_value=np.nan)
 m1y = griddata(meshpts, m1[:,2].flatten(), (x, y), method='linear', fill_value=np.nan) # y coordinate is index 2 (z coordinate) since problem is in xz plane
 renorm = np.sqrt(m1x**2+m1y**2)
@@ -186,7 +188,7 @@ plt.savefig('%s-%s-dlam.png'%(domain['name'], problem['name']), **kw_save)
 
 fig, ax = newfig(probname=problem['name'])
 lvls = np.arange(0, 0.8+.01, 0.1)
-lamz = lami[:,2] # eigenvalue 3 is the out-of-model-plane (z) eigenvalue
+lamz = lami[2] # eigenvalue 3 is the out-of-model-plane (z) eigenvalue
 cs = ax.tricontourf(triang, lamz, levels=lvls, extend='max', cmap='RdPu')
 hcb = plt.colorbar(cs, cax=newcax(ax))
 hcb.set_label(r'$\lambda_z$')

@@ -56,11 +56,19 @@
                   </li>
                   <li class="toctree-l1 current"><a class="reference internal current" href="./">State space</a>
     <ul class="current">
-    <li class="toctree-l2"><a class="reference internal" href="#unidirectional">Unidirectional</a>
+    <li class="toctree-l2"><a class="reference internal" href="#pole">Pole</a>
     </li>
     <li class="toctree-l2"><a class="reference internal" href="#planar-and-circle">Planar and circle</a>
     </li>
+    <li class="toctree-l2"><a class="reference internal" href="#axisymmetric-subspace">Axisymmetric subspace</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#code-example">📝 Code example</a>
+    </li>
+        </ul>
+    </li>
     </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../cpo-plot-rot/">Plot and rotate CPO</a>
                   </li>
               </ul>
               <p class="caption"><span class="caption-text">⚙️ CPO Dynamics</span></p>
@@ -107,13 +115,7 @@
               <ul>
                   <li class="toctree-l1"><a class="reference internal" href="../deformation-kinematics/">Deformation kinematics</a>
                   </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../cpo-plot/">Plot CPO</a>
-                  </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../cpo-rotation/">Rotate CPO</a>
-                  </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../constitutive-viscoplastic/">Viscoplastic constitutive eqns.</a>
-                  </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../constitutive-elastic/">Elastic constitutive eqns.</a>
+                  <li class="toctree-l1"><a class="reference internal" href="../constitutive-viscoplastic/">Viscoplastic rheology</a>
                   </li>
               </ul>
       </div>
@@ -143,12 +145,12 @@
                 <h1 id="state-space">State space</h1>
 <p>If concerned with the distribution of a <em>single</em> crystallographic axis, three types of idealized CPO states can be said to exist:</p>
 <ul>
-<li><strong>Unidirectional CPO</strong>: all axes are perfectly aligned, i.e. perfect single maximum.</li>
+<li><strong>Pole CPO</strong>: all axes are perfectly aligned, i.e. perfect single maximum (unidirectional).</li>
 <li><strong>Planar CPO</strong>: all axes are perfectly distributed on a plane, i.e. a great circle on <span class="arithmatex">\(S^2\)</span>.</li>
 <li><strong>Circle CPO</strong>: all axes are perfectly distributed on a small circle on <span class="arithmatex">\(S^2\)</span>.</li>
 </ul>
 <p>Each of these can be expanded as a spherical harmonics series by using the sifting property of the delta function <span class="arithmatex">\(\delta({\hat {\bf r}})\)</span>.</p>
-<h2 id="unidirectional">Unidirectional</h2>
+<h3 id="pole">Pole</h3>
 <p>Consider the case where slip-plane normals are perfectly aligned with <span class="arithmatex">\({\hat {\bf r}}_0\)</span> such that <span class="arithmatex">\(n({\hat {\bf r}}) = \delta({\hat {\bf r}}- {\hat {\bf r}}_0)\)</span> where <span class="arithmatex">\({\hat {\bf r}}(\theta,\phi)\)</span> is an arbitrary radial unit vector.
 The corresponding expansion coefficients follow from the evaluating overlap integral </p>
 <div class="arithmatex">\[
@@ -157,22 +159,7 @@ n_l^m
 = (Y_l^m({\hat {\bf r}}_0))^*
 .
 \]</div>
-<p>In the figure below, the resulting unidirectional distribution is shown (rightmost inset), where the white area represents the subspace of admissible CPOs when expressed in terms of the normalized coefficients of lowest order: <span class="arithmatex">\(\hat{n}_2^0 = n_2^0/n_0^0\)</span> and <span class="arithmatex">\(\hat{n}_4^0 = n_4^0/n_0^0\)</span>.</p>
-<p><img alt="" src="https://raw.githubusercontent.com/nicholasmr/specfab/main/research/state-space/ice/state-space-ideal.png#center" style="width:570px" /></p>
-<p>The code below demonstrates how to generate the distribution with specfab.</p>
-<pre><code class="language-python">import numpy as np
-from specfabpy import specfab as sf
-L = 8
-lm, nlm_len = sf.init(L) 
-
-m = [0,0,1] # symmetry axis of orientation distribution 
-# colat=0    =&gt; unidirectional distribution
-# colat=pi/2 =&gt; planar distribution
-# ...anything in between is a small circle distribution
-colat = 0 
-nlm = sf.nlm_ideal(m, colat, L) # note: only l&lt;=12 coefs are determined even if L&gt;12
-</code></pre>
-<h2 id="planar-and-circle">Planar and circle</h2>
+<h3 id="planar-and-circle">Planar and circle</h3>
 <p>Planar and circle distributions follow from averaging the delta function over a desired co-latitude <span class="arithmatex">\(\theta\)</span> &mdash; i.e., the co-latitude where <span class="arithmatex">\(n(\hat{{\bf r}})\)</span> should be sharply defined &mdash; in which case all zonal structure vanishes (<span class="arithmatex">\(m\neq 0\)</span> components vanish) and we are left with</p>
 <div class="arithmatex">\[
 n_l^m(\theta) = 
@@ -183,13 +170,69 @@ Y_l^0(\theta, \phi=0) \qquad\text{if}\quad m=0\\
 .
 \]</div>
 <p>Here, <span class="arithmatex">\({\hat {\bf r}}_0\)</span> is to be understood as the rotational symmetry axis of <span class="arithmatex">\(n(\hat{{\bf r}})\)</span>, and the co-latitude is defined w.r.t. <span class="arithmatex">\({\hat {\bf r}}_0\)</span>, not <span class="arithmatex">\(\hat{{\bf z}}\)</span>.</p>
-<p>The above figure also shows the resulting <span class="arithmatex">\(n(\hat{{\bf r}})\)</span> for different <span class="arithmatex">\(\theta\)</span>, calculated using the same code as above but with a nonzero <code>colat</code>.</p>
+<h3 id="axisymmetric-subspace">Axisymmetric subspace</h3>
+<p>The state space of axisymmetric CPOs can conveniently be represented in the truncated spherical harmonic subspace spanned by <span class="arithmatex">\(m=0\)</span> modes (no angular structure about <span class="arithmatex">\(z\)</span>). </p>
+<p>In the below figure, the idealized distributions are shown in this subspace, where the white area represents the subspace of admissible CPOs when expressed in terms of the normalized coefficients of lowest order: <span class="arithmatex">\(n_2^0/n_0^0\)</span> and <span class="arithmatex">\(n_4^0/n_0^0\)</span>.</p>
+<p>The states of a perfect girdle (planar) and single-maximum (pole) CPO are denoted by brown and green dots in the upper left and right corner of the plot, respectively, and the bottom dashed line denotes a perfect circle fabric, depending on <span class="arithmatex">\(\theta\)</span>.</p>
+<p><img alt="" src="../snippets/representation/state-space-ideal.png" style="width:500px;" /></p>
+<h4 id="code-example">📝 Code example</h4>
+<p>The idealized distributions can be synthesized using <em>specfab</em> as follows</p>
+<pre><code class="language-python">import numpy as np
+import matplotlib.pyplot as plt
+import matplotlib.gridspec as gridspec
+from specfabpy import state
+from specfabpy import plotting as sfplt
+
+L = 8 # spectral truncation
+lm, nlm_len = state.get_lm(L) # (l,m) pairs and total length of state vector &quot;nlm&quot;
+
+&quot;&quot;&quot;
+Build synthetic CPOs
+&quot;&quot;&quot;
+
+nlm_iso = state.nlm_iso(L) # isotropic and normalized CPO 
+
+m = [0,0,1] # symmetry axis of orientation distribution 
+colat = 0 # pole distribution
+nlm_pol = state.nlm_ideal(m, colat, L)
+
+colat = np.pi/2 # planar distribution
+nlm_pla = state.nlm_ideal(m, colat, L)
+
+&quot;&quot;&quot;
+Setup axes and projection
+&quot;&quot;&quot;
+
+fig = plt.figure(figsize=(4,2))
+gs = gridspec.GridSpec(1,3)
+geo, prj = sfplt.getprojection(rotation=45, inclination=45)
+axi = [plt.subplot(gs[0,ii], projection=prj) for ii in range(3)]
+
+&quot;&quot;&quot;
+Plot
+&quot;&quot;&quot;
+
+kwargs = dict(lvlset=(np.arange(0.2, 0.71, 0.1), lambda x,p:'%.1f'%x), cbtickintvl=2, showcb=True, cmap='Greys')
+h1, hcb1 = sfplt.plotODF(nlm_iso, lm, axi[0], **kwargs)
+h2, hcb2 = sfplt.plotODF(nlm_pol, lm, axi[1], **kwargs)
+h3, hcb3 = sfplt.plotODF(nlm_pla, lm, axi[2], **kwargs)
+
+titles = ('Isotropic', 'Pole', 'Planar')
+for ii, ax in enumerate(axi): 
+    ax.set_global()
+    sfplt.plotcoordaxes(ax, geo, 'xi')
+    ax.set_title(titles[ii])
+
+plt.tight_layout()
+plt.savefig('ideal-states.png', dpi=150, pad_inches=0.1, bbox_inches='tight')
+</code></pre>
+<p><img alt="" src="../snippets/representation/ideal-states.png" style="width:350px;" /></p>
               
             </div>
           </div><footer>
     <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
         <a href="../cpo-structuretensors/" class="btn btn-neutral float-left" title="Structure tensors"><span class="icon icon-circle-arrow-left"></span> Previous</a>
-        <a href="../fabdyn-matrix-model/" class="btn btn-neutral float-right" title="Matrix model">Next <span class="icon icon-circle-arrow-right"></span></a>
+        <a href="../cpo-plot-rot/" class="btn btn-neutral float-right" title="Plot and rotate CPO">Next <span class="icon icon-circle-arrow-right"></span></a>
     </div>
 
   <hr/>
@@ -215,7 +258,7 @@ Y_l^0(\theta, \phi=0) \qquad\text{if}\quad m=0\\
       <span><a href="../cpo-structuretensors/" style="color: #fcfcfc">&laquo; Previous</a></span>
     
     
-      <span><a href="../fabdyn-matrix-model/" style="color: #fcfcfc">Next &raquo;</a></span>
+      <span><a href="../cpo-plot-rot/" style="color: #fcfcfc">Next &raquo;</a></span>
     
   </span>
 </div>

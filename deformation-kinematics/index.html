@@ -56,6 +56,8 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../cpo-statespace/">State space</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../cpo-plot-rot/">Plot and rotate CPO</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">⚙️ CPO Dynamics</span></p>
               <ul>
@@ -115,13 +117,7 @@
     </li>
     </ul>
                   </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../cpo-plot/">Plot CPO</a>
-                  </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../cpo-rotation/">Rotate CPO</a>
-                  </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../constitutive-viscoplastic/">Viscoplastic constitutive eqns.</a>
-                  </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../constitutive-elastic/">Elastic constitutive eqns.</a>
+                  <li class="toctree-l1"><a class="reference internal" href="../constitutive-viscoplastic/">Viscoplastic rheology</a>
                   </li>
               </ul>
       </div>
@@ -228,21 +224,20 @@ r(t) = \exp(-t/\tau) ,
 <p><strong>📝 Code example</strong><br>
 The above expressions are accessible in specfab as follows</p>
 <pre><code class="language-python">import numpy as np
-from specfabpy import specfab as sf
-lm, nlm_len = sf.init(4) 
+from specfabpy import kinematics
 
 axis = 2 # axis of shortening (tauc&gt;0) or lengthening (tauc&lt;0): 0=x, 1=y, 2=z
 tauc = 1 # time taken in seconds for parcel to reduce to half (50%) height if tauc&gt;0, or abs(time) taken for parcel to double in height (200%) if tauc&lt;0.
 q    = 0 # asymmetry parameter for shortening (if tauc&gt;0) or lengthening (if tauc&lt;0)
 
-tau = tauc/np.log(2)                     # corresponding e-folding time
-ugrad = sf.pureshear_ugrad(axis, q, tau) # velocity gradient
-D, W = sf.ugrad_to_D_and_W(ugrad)        # strain-rate and spin tensor
+tau = tauc/np.log(2)                             # corresponding e-folding time
+ugrad = kinematics.pureshear_ugrad(axis, q, tau) # velocity gradient
+D, W = kinematics.ugrad_to_D_and_W(ugrad)        # strain-rate and spin tensor
 
 t = 1 # some specific time of interest
-r   = sf.pureshear_r(tau, t)          # scaling parameter &quot;r&quot; at time t
-F   = sf.pureshear_F(axis, q, tau, t) # deformation gradient tensor at time t
-eps = sf.F_to_strain(F)               # strain tensor at time t
+r   = kinematics.pureshear_r(tau, t)          # scaling parameter &quot;r&quot; at time t
+F   = kinematics.pureshear_F(axis, q, tau, t) # deformation gradient tensor at time t
+eps = kinematics.F_to_strain(F)               # strain tensor at time t
 </code></pre>
 <h3 id="simple-shear">Simple shear</h3>
 <p>Simple shear may be characterized by the shear angle <span class="arithmatex">\(\gamma\)</span> of the resulting rhombus.
@@ -280,30 +275,28 @@ For a constant rate of shear <span class="arithmatex">\(1/\tau\)</span>, where <
 <p><strong>📝 Code example</strong><br>
 The above expressions are accessible in specfab as follows</p>
 <pre><code class="language-python">import numpy as np
-from specfabpy import specfab as sf
-lm, nlm_len = sf.init(4) 
+from specfabpy import kinematics
 
 axis = 2 # axis of shortening (tauc&gt;0) or lengthening (tauc&lt;0): 0=x, 1=y, 2=z
 tauc = 1 # time taken in seconds for parcel to reduce to half (50%) height if tauc&gt;0, or abs(time) taken for parcel to double in height (200%) if tauc&lt;0.
 q    = 0 # asymmetry parameter for shortening (if tauc&gt;0) or lengthening (if tauc&lt;0)
 
-tau = tauc/np.log(2)                     # corresponding e-folding time
-ugrad = sf.pureshear_ugrad(axis, q, tau) # velocity gradient
-D, W = sf.ugrad_to_D_and_W(ugrad)        # strain-rate and spin tensor
+tau = tauc/np.log(2)                             # corresponding e-folding time
+ugrad = kinematics.pureshear_ugrad(axis, q, tau) # velocity gradient
+D, W = kinematics.ugrad_to_D_and_W(ugrad)        # strain-rate and spin tensor
 
 t = 1 # some specific time of interest
-r   = sf.pureshear_r(tau, t)          # scaling parameter &quot;r&quot; at time t
-F   = sf.pureshear_F(axis, q, tau, t) # deformation gradient tensor at time t
-eps = sf.F_to_strain(F)               # strain tensor at time t
+r   = kinematics.pureshear_r(tau, t)          # scaling parameter &quot;r&quot; at time t
+F   = kinematics.pureshear_F(axis, q, tau, t) # deformation gradient tensor at time t
+eps = kinematics.F_to_strain(F)               # strain tensor at time t
 </code></pre>
 <hr />
 <h2 id="plotting-deformed-parcels">Plotting deformed parcels</h2>
 <p>Given a deformation gradient <span class="arithmatex">\({\bf F}\)</span>, the resulting deformed parcel shape can be plotting as follows: </p>
 <pre><code class="language-python">import numpy as np
 import matplotlib.pyplot as plt
-from specfabpy import specfab as sf
+from specfabpy import kinematics
 from specfabpy import plotting as sfplt
-lm, nlm_len = sf.init(4)
 
 ### Determine deformation gradient F
 
@@ -312,13 +305,13 @@ axis   = 2 # axis of compression/extension (0=x, 1=y, 2=z)
 q      = 0 # deformation asymmetry
 tau_ps = 1/np.log(2) # e-folding time scale
 t_ps   = 1 # time at which deformed parcel is sought
-F_ps   = sf.pureshear_F(axis, q, tau_ps, t_ps) # deformation gradient tensor 
+F_ps   = kinematics.pureshear_F(axis, q, tau_ps, t_ps) # deformation gradient tensor 
 
 # Simple shear
 plane   = 1 # shear plane (0=yz, 1=xz, 2=xy)
 tau_ss  = 1 # characteristic time taken to reach shear strain 45 deg.
 t_ss    = 1 # time at which deformed parcel is sought
-F_ss    = sf.simpleshear_F(plane, tau_ss, t_ss) # deformation gradient tensor
+F_ss    = kinematics.simpleshear_F(plane, tau_ss, t_ss) # deformation gradient tensor
 
 ### Plot
 fig = plt.figure(figsize=(6,6))
@@ -326,17 +319,17 @@ ax1 = plt.subplot(121, projection='3d')
 ax2 = plt.subplot(122, projection='3d')
 sfplt.plotparcel(ax1, F_ps, azim=35, axscale=1.7, axislabels=True, drawinit=True)
 sfplt.plotparcel(ax2, F_ss, azim=35, axscale=1.7, axislabels=True, drawinit=True)
-ax1.set_title(r'$\epsilon_{zz}=%.2f$'%(sf.F_to_strain(F_ps)[2,2]))
-ax2.set_title(r'$\gamma=%.0f$ deg.'%(np.rad2deg(sf.simpleshear_gamma(tau_ss, t_ss))))
-plt.savefig('deformed-parcel.png', dpi=175, pad_inches=0.1, bbox_inches='tight')
+ax1.set_title(r'$\epsilon_{zz}=%.2f$'%(kinematics.F_to_strain(F_ps)[2,2]))
+ax2.set_title(r'$\gamma=%.0f$ deg.'%(np.rad2deg(kinematics.simpleshear_gamma(tau_ss, t_ss))))
+plt.savefig('dk-parcel.png', dpi=175, pad_inches=0.1, bbox_inches='tight')
 </code></pre>
-<p><img alt="" src="https://raw.githubusercontent.com/nicholasmr/specfab/main/tests/deformation-kinematics/deformed-parcel.png" style="width:450px" /></p>
+<p><img alt="" src="../snippets/deformation-kinematics/dk-parcel.png" style="width:450px" /></p>
               
             </div>
           </div><footer>
     <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
         <a href="../gallery-CPO-flow-coupling/" class="btn btn-neutral float-left" title="Coupling CPO and flow"><span class="icon icon-circle-arrow-left"></span> Previous</a>
-        <a href="../cpo-plot/" class="btn btn-neutral float-right" title="Plot CPO">Next <span class="icon icon-circle-arrow-right"></span></a>
+        <a href="../constitutive-viscoplastic/" class="btn btn-neutral float-right" title="Viscoplastic rheology">Next <span class="icon icon-circle-arrow-right"></span></a>
     </div>
 
   <hr/>
@@ -362,7 +355,7 @@ plt.savefig('deformed-parcel.png', dpi=175, pad_inches=0.1, bbox_inches='tight')
       <span><a href="../gallery-CPO-flow-coupling/" style="color: #fcfcfc">&laquo; Previous</a></span>
     
     
-      <span><a href="../cpo-plot/" style="color: #fcfcfc">Next &raquo;</a></span>
+      <span><a href="../constitutive-viscoplastic/" style="color: #fcfcfc">Next &raquo;</a></span>
     
   </span>
 </div>

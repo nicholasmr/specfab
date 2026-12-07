@@ -56,6 +56,8 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../cpo-statespace/">State space</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../cpo-plot-rot/">Plot and rotate CPO</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">⚙️ CPO Dynamics</span></p>
               <ul>
@@ -115,13 +117,7 @@
               <ul>
                   <li class="toctree-l1"><a class="reference internal" href="../deformation-kinematics/">Deformation kinematics</a>
                   </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../cpo-plot/">Plot CPO</a>
-                  </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../cpo-rotation/">Rotate CPO</a>
-                  </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../constitutive-viscoplastic/">Viscoplastic constitutive eqns.</a>
-                  </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../constitutive-elastic/">Elastic constitutive eqns.</a>
+                  <li class="toctree-l1"><a class="reference internal" href="../constitutive-viscoplastic/">Viscoplastic rheology</a>
                   </li>
               </ul>
       </div>
@@ -190,7 +186,7 @@ At around <span class="arithmatex">\(z/H \simeq 0.2\)</span>, temperatures are s
 </div>
 <div style="float: right;width: 2%;"></div>
 <div style="float: right;width: 60%;">
-<p><img alt="" src="https://raw.githubusercontent.com/nicholasmr/specfab/main/docs/snippets/Lagrangian-CPO-parcel/GRIP-parcel.png#center" style="width:400px" /> </p>
+<p><img alt="" src="../snippets/lagrangian-parcel/GRIP-parcel.png#center" style="width:400px" /> </p>
 </div>
 <div style="clear: both;"></div>
 <pre><code class="language-python">&quot;&quot;&quot;
@@ -202,8 +198,7 @@ from scipy.integrate import solve_ivp
 from scipy import interpolate
 import pandas as pd
 
-from specfabpy import specfab as sf
-from specfabpy import common as sfcom
+from specfabpy import constants, state, dynamics
 from specfabpy import plotting as sfplt
 
 import matplotlib.pyplot as plt
@@ -239,7 +234,7 @@ kw_ivp = dict(method='RK45', vectorized=False) # kwargs for solve_ivp()
 ### CPO dynamics
 
 # Lattice rotation
-iota, zeta = 1, 0 # &quot;deck of cards&quot; behavior 
+iota = 1 # &quot;deck of cards&quot; behavior 
 
 # DDRX
 A = 1.1e7  # rate prefactor (tunable parameter)
@@ -249,7 +244,7 @@ Gamma0 = lambda D, T: A*np.sqrt(np.einsum('ij,ji',D,D)/2)*np.exp(-Q/(R*(T+273.15
 
 ### Temperature profile 
 
-df = pd.read_csv('../../../data/icecores/GRIP/temperature.csv') # fetch from github
+df = pd.read_csv('../../data/icecores/GRIP/temperature.csv') # fetch from github
 fz = interpolate.interp1d(df['zrel'].to_numpy(), df['T'].to_numpy(), kind='linear', fill_value='extrapolate')
 T = fz(z) # temperature profile
 
@@ -263,24 +258,24 @@ S = D # stress tensor (assume coaxiality with strain-rate tensor; magnitude does
 
 #T[:] = -60 # no DDRX if ice is very cold
 
-lm, nlm_len = sf.init(L) # initialize specfab    
+lm, nlm_len = state.get_lm(L) # initialize specfab    
 lh_init = 0.25 # initial horizontal eigenvalues
 a2_init = np.diag([lh_init, lh_init, 1-2*lh_init]) # initial a2 (at surface)
 
 nlm_init = np.zeros((nlm_len), dtype=np.complex64) # CPO expansion coefficients
-nlm_init[:sf.L2len] = sf.a2_to_nlm(a2_init) # initial state vector (at surface)
+nlm_init[:constants.L2len] = state.a2_to_nlm(a2_init) # initial state vector (at surface)
 
 def ODE(t, nlm):
     # d/dt nlm_i = M_ij . nlm_j, where nlm_i is the state vector (aka s_i)
     I = np.argmin(np.abs(ti-t)) # index for closest point on trajectory at time t
-    M  = sf.M_LROT(nlm, D, W, iota, zeta) # lattice rotation always present
-    M += Gamma0(D,T[I])*sf.M_DDRX(nlm, S) # DDRX active if sufficient warm
-    #M += Lambda0*sf.M_CDRX(nlm)          # CDRX (neglected in this example)
-    M += sf.M_REG(nlm, D)                 # regularization
+    M  = dynamics.M_LROT(nlm, D, W, iota)       # lattice rotation always present
+    M += Gamma0(D,T[I])*dynamics.M_DDRX(nlm, S) # DDRX active if sufficient warm
+    #M += Lambda0*dynamics.M_CDRX(nlm)          # CDRX (neglected in this example)
+    M += dynamics.M_REG(nlm, D)                 # regularization
     return np.matmul(M, nlm)
 
 nlm = solve_ivp(ODE, (0, tend), nlm_init, t_eval=ti, vectorized=False).y.T # CPO state along trajectory
-mi, lami = sfcom.eigenframe(nlm) # a2 eigenvectors and eigenvalues
+mi, lami = state.nlm_to_eig_arr(nlm) # a2 eigenvectors and eigenvalues
 
 &quot;&quot;&quot;
 Plot results
@@ -328,7 +323,7 @@ for zi in np.linspace(0.1, 0.9, 4):
 
 ### Plot observations 
 
-df = pd.read_csv('../../../data/icecores/GRIP/orientations.csv') # fetch from github
+df = pd.read_csv('../../data/icecores/GRIP/orientations.csv') # fetch from github
 zobs = df['zrel'].to_numpy()
 kw = dict(marker='o', facecolor='none', zorder=1)
 ax.scatter(df['lam1'].to_numpy(), zobs, edgecolor=c1, **kw)
@@ -350,7 +345,7 @@ This generalizes the above parcel model, since the velocity gradient and stress 
 <p>The following code example shows how to model CPO evolution along a flow line over the Pine Island Glacier, Antarctica. 
 The example relies on <em>MEaSUREs</em> ice velocities, assumes a constant temperature field, and asserts that the stress tensor can be approximated as coaxial to the strain rate tensor to close the DDRX problem. 
 If the ice mass is sufficiently cold, DDRX can be neglected altogether and only satellite-derived velocities are needed to close the problem. </p>
-<p><img alt="" src="https://raw.githubusercontent.com/nicholasmr/specfab/main/docs/snippets/Lagrangian-CPO-parcel/PIG-column.png#center" style="width:700px" /> </p>
+<p><img alt="" src="../snippets/lagrangian-parcel/PIG-column.png#center" style="width:700px" /> </p>
 <pre><code class="language-python">&quot;&quot;&quot;
 Model plug-flow CPO evolution of a Lagrangian ice column over Pine Island Glacier, Antarctica
 &quot;&quot;&quot;
@@ -359,8 +354,7 @@ import numpy as np
 from scipy.integrate import solve_ivp
 import xarray
 
-from specfabpy import specfab as sf
-from specfabpy import common as sfcom
+from specfabpy import state, dynamics
 from specfabpy import plotting as sfplt
 
 import matplotlib.pyplot as plt
@@ -394,7 +388,7 @@ kw_ivp = dict(method='RK45', vectorized=False) # kwargs for solve_ivp()
 ### CPO dynamics
 
 # Lattice rotation
-iota, zeta = 1, 0 # &quot;deck of cards&quot; behavior 
+iota = 1 # &quot;deck of cards&quot; behavior 
 
 # DDRX
 A = 1.1e7  # rate prefactor (tunable parameter)
@@ -462,21 +456,21 @@ S = D # stress tensor (assume coaxiality with strain-rate tensor; magnitude does
 T = -60 # no DDRX if ice is very cold
 
 # isotropic initial state
-lm, nlm_len = sf.init(L) # initialize specfab
+lm, nlm_len = state.get_lm(L) # initialize specfab
 nlm_init = np.zeros((nlm_len), dtype=np.complex64) # CPO expansion coefficients
 nlm_init[0] = 1/np.sqrt(4*np.pi)
 
 def ODE(t, nlm):
     # d/dt nlm_i = M_ij . nlm_j, where nlm_i is the state vector (aka s_i)
     I = np.argmin(np.abs(ti-t)) # index for closest point on trajectory at time t
-    M  = sf.M_LROT(nlm, D[I], W[I], iota, zeta) # lattice rotation always present
-    M += Gamma0(D[I],T)*sf.M_DDRX(nlm, S[I])    # DDRX active if sufficient warm
-    #M += Lambda0*sf.M_CDRX(nlm)                # CDRX (neglected in this example)
-    M += sf.M_REG(nlm, D[I])                    # regularization
+    M  = dynamics.M_LROT(nlm, D[I], W[I], iota)       # lattice rotation always present
+    M += Gamma0(D[I],T)*dynamics.M_DDRX(nlm, S[I])    # DDRX active if sufficient warm
+    #M += Lambda0*dynamics.M_CDRX(nlm)                # CDRX (neglected in this example)
+    M += dynamics.M_REG(nlm, D[I])                    # regularization
     return np.matmul(M, nlm)
 
 nlm = solve_ivp(ODE, trng, nlm_init, t_eval=ti, vectorized=False).y.T # CPO state along trajectory
-mi, lami = sfcom.eigenframe(nlm) # a2 eigenvectors and eigenvalues
+mi, lami = state.nlm_to_eig_arr(nlm) # a2 eigenvectors and eigenvalues
 
 &quot;&quot;&quot;
 Plot results

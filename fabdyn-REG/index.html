@@ -56,6 +56,8 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../cpo-statespace/">State space</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../cpo-plot-rot/">Plot and rotate CPO</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">⚙️ CPO Dynamics</span></p>
               <ul class="current">
@@ -103,13 +105,7 @@
               <ul>
                   <li class="toctree-l1"><a class="reference internal" href="../deformation-kinematics/">Deformation kinematics</a>
                   </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../cpo-plot/">Plot CPO</a>
-                  </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../cpo-rotation/">Rotate CPO</a>
-                  </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../constitutive-viscoplastic/">Viscoplastic constitutive eqns.</a>
-                  </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../constitutive-elastic/">Elastic constitutive eqns.</a>
+                  <li class="toctree-l1"><a class="reference internal" href="../constitutive-viscoplastic/">Viscoplastic rheology</a>
                   </li>
               </ul>
       </div>
@@ -137,7 +133,7 @@
             <div class="section" itemprop="articleBody">
               
                 <h1 id="regularization">Regularization</h1>
-<p><img alt="" src="https://raw.githubusercontent.com/nicholasmr/specfab/main/demo/cube-crush-animation/regularization/regularization.gif" style="width:640px" /></p>
+<p><img alt="" src="../snippets/dynamics/regularization-animation.gif" style="width:630px" /></p>
 <p>As <span class="arithmatex">\(n(\theta,\phi)\)</span> and <span class="arithmatex">\(b(\theta,\phi)\)</span> becomes anisotropic due to CPO processes, the coefficients <span class="arithmatex">\(n_l^m\)</span> and <span class="arithmatex">\(b_l^m\)</span> associated with high wavenumber modes (large <span class="arithmatex">\(l\)</span> and <span class="arithmatex">\(m\)</span>, and thus small-scale structure) must increase in magnitude relative to the low wavenumber coefficients (small <span class="arithmatex">\(l\)</span> and <span class="arithmatex">\(m\)</span>). </p>
 <p>One way to visualize this is by the <a href="https://en.wikipedia.org/wiki/Spherical_harmonics#Spectrum_analysis">angular power spectrum</a> (and similarly for <span class="arithmatex">\(b(\theta,\phi)\)</span>)</p>
 <div class="arithmatex">\[ 
@@ -154,7 +150,9 @@ In the animation above, the left-hand panel shows how the power spectrum evolves
 ,
 \]</div>
 <p>that can be added to the fabric evolution operator <span class="arithmatex">\({\bf M}\)</span> as follows:</p>
-<pre><code class="language-python">M += sf.M_REG(nlm, D) # D = strainrate tensor
+<pre><code class="language-python">from specfabpy import dynamics
+# M = M_LROT + ...
+M += dynamics.M_REG(nlm, D) # D = strainrate tensor
 </code></pre>
 <p>This allows the growth of high wavenumber modes to be disproportionately damped (green line compared to red line in animation above).
 The dependency on the strain-rate tensor guarantees the same behavior irrespective of strain rate magnitude. </p>

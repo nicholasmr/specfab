@@ -56,6 +56,8 @@
                   </li>
                   <li class="toctree-l1"><a class="reference internal" href="../cpo-statespace/">State space</a>
                   </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../cpo-plot-rot/">Plot and rotate CPO</a>
+                  </li>
               </ul>
               <p class="caption"><span class="caption-text">⚙️ CPO Dynamics</span></p>
               <ul>
@@ -74,15 +76,7 @@
               <ul class="current">
                   <li class="toctree-l1 current"><a class="reference internal current" href="./">Strain-rate enhancement</a>
     <ul class="current">
-    <li class="toctree-l2"><a class="reference internal" href="#eigenenhancements">Eigenenhancements</a>
-    </li>
-    <li class="toctree-l2"><a class="reference internal" href="#grain-homogenization">Grain homogenization</a>
-        <ul>
-    <li class="toctree-l3"><a class="reference internal" href="#taylorsachs">Taylor&mdash;Sachs</a>
-    </li>
-    <li class="toctree-l3"><a class="reference internal" href="#azumaplacidi">Azuma&mdash;Placidi</a>
-    </li>
-        </ul>
+    <li class="toctree-l2"><a class="reference internal" href="#caffe-method">CAFFE method</a>
     </li>
     </ul>
                   </li>
@@ -113,13 +107,7 @@
               <ul>
                   <li class="toctree-l1"><a class="reference internal" href="../deformation-kinematics/">Deformation kinematics</a>
                   </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../cpo-plot/">Plot CPO</a>
-                  </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../cpo-rotation/">Rotate CPO</a>
-                  </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../constitutive-viscoplastic/">Viscoplastic constitutive eqns.</a>
-                  </li>
-                  <li class="toctree-l1"><a class="reference internal" href="../constitutive-elastic/">Elastic constitutive eqns.</a>
+                  <li class="toctree-l1"><a class="reference internal" href="../constitutive-viscoplastic/">Viscoplastic rheology</a>
                   </li>
               </ul>
       </div>
@@ -146,7 +134,63 @@
           <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
             <div class="section" itemprop="articleBody">
               
-                <h1 id="strain-rate-enhancement">Strain rate enhancement</h1>
+                <h1 id="isotropic-strain-rate-enhancement">Isotropic strain-rate enhancement</h1>
+<p>A popular approach for approximating the effect of CPO development on polycrystal viscosity is by parameterizing it in terms of the average resolved shear stress (RSS) on the easy slip system of grains. That is, by parameterizing it in terms of the average Schmid factor contracted with the imposed stress, often simplified by taking the stress to be homogeneous over the polycrystal. The forward power-law rheology is then </p>
+<p>$$
+\begin{align}
+{\dot{\boldsymbol\epsilon}} = \eta^{-1} {\boldsymbol\tau}
+,\qquad
+\eta^{-1} =  E(\langle \tau_{\rm RSS}^k \rangle) A \left(\frac{{\boldsymbol\tau}:{\boldsymbol\tau}}{2}\right)^{(n-1)/2} 
+,
+\end{align}
+$$
+where <span class="arithmatex">\(E\)</span> is the CPO-induced enhancement of the isotropic flow-rate factor <span class="arithmatex">\(A\)</span>, and <span class="arithmatex">\(\langle \tau_{\rm RSS}^k \rangle\)</span> is the RSS to the <span class="arithmatex">\(k\)</span>-th power, averaged over the polycrystal.</p>
+<h3 id="caffe-method">CAFFE method</h3>
+<p>The <em>CAFFE</em> method for glacier ice (Placidi et al., 2010) proposes a simple functional relationship between <span class="arithmatex">\(E\)</span> and the average RSS squared (i.e., <span class="arithmatex">\(k=2\)</span>), normalized by the RSS squared of isotropic ice, referred to as the average grain deformability:</p>
+<div class="arithmatex">\[
+\langle D \rangle = \frac{\langle \tau^2_\mathrm{RSS} \rangle }{\langle \tau^2_\mathrm{RSS} \rangle_\mathrm{iso}} = \frac{({\boldsymbol\tau}\cdot{\boldsymbol\tau}):{\bf n}^2 - {\boldsymbol\tau}:{\bf n}^4:{\boldsymbol\tau}}{{\boldsymbol\tau}:{\boldsymbol\tau}/5},
+\]</div>
+<p>where <span class="arithmatex">\({\bf n}\)</span> is an arbitrary slip-plane normal (<span class="arithmatex">\(c\)</span>-axis for ice). For isotropic ice <span class="arithmatex">\({\langle D \rangle}=1\)</span>, whereas <span class="arithmatex">\({\langle D \rangle}=0\)</span> and <span class="arithmatex">\({\langle D \rangle}=5/2\)</span> for compression and shear of a perfect pole (unidirectional) CPO, respectively. </p>
+<p>The <em>CAFFE</em> method recognizes that other (harder) slip systems must accommodate bulk deformation when grains orientations are unfavorable for deformation by easy glide (i.e., the strain-rate is never zero, albeit it can be very small). Further, it notes that the deformability tends asymptotically to <span class="arithmatex">\({\langle D \rangle}=5/2\)</span> under stress homogenization for a unidirectional CPO perfectly aligned with the bulk shear plane. Both are resolved by writing <span class="arithmatex">\(E\)</span> as a semi-emperical function of the average deformability:</p>
+<div class="arithmatex">\[
+E({\langle D \rangle}) 
+= 
+\begin{cases}
+a_0{\langle D \rangle}^{\gamma} + b_0 &amp;\text{for}\quad 0 \leq {\langle D \rangle} \leq 1
+\\
+a_1{\langle D \rangle}^2 + b_1 &amp;\text{for}\quad 1 &lt; {\langle D \rangle} \leq 5/2
+\end{cases}
+,
+\label{eqn:E_CAFFE}
+\]</div>
+<p>where <span class="arithmatex">\(a_i\)</span>, <span class="arithmatex">\(b_i\)</span>, and <span class="arithmatex">\(\gamma\)</span> are free parameters that must be chosen such that </p>
+<div class="arithmatex">\[
+E(0) = E_{\rm min} ,\quad E(1) = 1 ,\quad E(5/2) = E_{\rm max}.
+\]</div>
+<p>Here, <span class="arithmatex">\(E_{\rm min}\)</span> is the minimum enhancement possible when compressing a single-maximum CPO, and <span class="arithmatex">\(E_{\rm max}\)</span> is the maximum enhancement possible for a single-maximum CPO favorably aligned for shear. Solving for the parameters, gives</p>
+<div class="arithmatex">\[
+\begin{align}
+E({\langle D \rangle}) 
+= 
+\begin{cases}
+(1-E_{\rm min}){\langle D \rangle}^{\gamma} + E_{\rm min} &amp;\text{for}\quad 0 \leq {\langle D \rangle} \leq 1
+\\
+\dfrac{(E_{\rm max}-1){\langle D \rangle}^2 + (5/2)^2-E_{\rm max}}{(5/2)^2-1} &amp;\text{for}\quad 1 &lt; {\langle D \rangle} \leq 5/2
+\end{cases}
+,
+\end{align}
+\]</div>
+<p>where the exponent that fulfils <span class="arithmatex">\(C^1\)</span> continuity at <span class="arithmatex">\({\langle D \rangle}=1\)</span> is </p>
+<div class="arithmatex">\[
+\begin{align}
+\gamma = -\frac{8}{21} \frac{E_{\rm max}-1}{E_{\rm min}-1} . 
+\end{align}
+\]</div>
+<p>The CAFFE method thus semi-emperically rescales the average basal RSS so that both very soft and hard mechanical behaviour can be modelled, depending on loading direction. In this sense, the CAFFE method give rise to a genuinely anisotropic constitutive relation despite the asserted collinearity of <span class="arithmatex">\({\dot{\boldsymbol\epsilon}}\)</span> and <span class="arithmatex">\({\boldsymbol\tau}\)</span>, since the viscosity depends on the orientation of the CPO relative to the stress. 
+Notice that because <span class="arithmatex">\(\langle D \rangle\)</span> depends only on the second- and fourth-order orientation tensors, <span class="arithmatex">\(\langle {\bf c}^2 \rangle\)</span> and <span class="arithmatex">\(\langle {\bf c}^4 \rangle\)</span>, it is limited how much information about <span class="arithmatex">\(c\)</span>-axis clustering is needed to determine the effect of CPO on viscosity.  </p>
+<p>In the case of glacier ice with a strongly-developed single maximum, the anisotropic strain-rate enhancements have been measured in lab tests of compression (<span class="arithmatex">\(E_{\rm min}=E_{zz}\)</span>) and shear (<span class="arithmatex">\(E_{\rm max}=E_{xz}\)</span>) along the preferred direction, suggesting <span class="arithmatex">\(E_{\rm min}\simeq 0.1\)</span> to <span class="arithmatex">\(0.01\)</span> and <span class="arithmatex">\(E_{\rm max}\simeq 10\)</span>.</p>
+<p><img alt="" src="https://raw.githubusercontent.com/nicholasmr/specfab/main/images/tranisotropic/deck-of-cards/ice-cards-VA.png" style="width:300px" /></p>
+<h1 id="anisotropic-strain-rate-enhancement">Anisotropic strain-rate enhancement</h1>
 <p>Given a bulk anisotropic rheology <span class="arithmatex">\({\dot{\boldsymbol\epsilon}}(\boldsymbol\tau)\)</span>, where <span class="arithmatex">\({\dot{\boldsymbol\epsilon}}\)</span> and <span class="arithmatex">\({\boldsymbol\tau}\)</span> are the 
 bulk strain-rate and deviatoric stress tensors, respectively, 
 the <em>directional strain-rate enhancement factors</em> <span class="arithmatex">\(E_{ij}\)</span> are defined as the <span class="arithmatex">\(({\bf e}_i, {\bf e}_j)\)</span>-components of <span class="arithmatex">\({\dot{\boldsymbol\epsilon}}\)</span> relative to that of the rheology in the limit of an isotropic CPO:</p>
@@ -181,19 +225,13 @@ E_{ij} = \frac{
 </li>
 </ul>
 <p>To be clear, <span class="arithmatex">\(E_{ij}&gt;1\)</span> implies the material response is <em>softened</em> due to fabric (compared to an isotropic CPO), whereas <span class="arithmatex">\(E_{ij}&lt;1\)</span> implies <em>hardening</em>.</p>
-<div class="admonition note">
-<p class="admonition-title">Example: Glacier ice</p>
-<p>In the case of glacier ice with a strongly-developed preferred <span class="arithmatex">\(c\)</span>-axis direction (<em>single maximum</em>; left figure below), <span class="arithmatex">\(E_{ij}\)</span> have been measured in lab tests of compression and shear along the preferred direction (right figure below): </p>
-<div style="float: left; width: 50%;">
-<p><br>
-<img alt="" src="https://raw.githubusercontent.com/nicholasmr/specfab/main/images/tranisotropic/deck-of-cards/ice-cards-2.png" style="width:370px" /></p>
-</div>
-<div style="float: right; width: 44%;">
-<p><img alt="" src="https://raw.githubusercontent.com/nicholasmr/specfab/main/images/tranisotropic/deck-of-cards/ice-cards-VA.png" style="width:350px" /></p>
-</div>
-<div style="clear: both;"></div>
-</div>
-<h2 id="eigenenhancements">Eigenenhancements</h2>
+<p>In practice, <em>specfab</em> tracks only the Voigt vector of <span class="arithmatex">\(E_{ij}\)</span> (since it is symmetric), defined as:</p>
+<div class="arithmatex">\[
+E_i \equiv (E_{11},E_{22},E_{33},E_{23},E_{13},E_{12})
+\qquad\text{for}\qquad i = 1,2,\cdots,6
+.
+\]</div>
+<h3 id="eigenenhancements">Eigenenhancements</h3>
 <p><em>Eigenenhancements</em> are defined as the enhancement factors with respect to the symmetry axes <span class="arithmatex">\({\bf m}_i\)</span> of the CPO: </p>
 <div class="arithmatex">\[{\bf e}_i = {\bf m}_i .\]</div>
 <p>These are the enhancements factors needed to specify the viscous anisotropy in <a href="../constitutive-viscoplastic/">bulk rheologies</a>:</p>
@@ -211,8 +249,7 @@ E_{ij} = \frac{
 </tr>
 </tbody>
 </table>
-<h2 id="grain-homogenization">Grain homogenization</h2>
-<h3 id="taylorsachs">Taylor&mdash;Sachs</h3>
+<h3 id="homogenization">Homogenization</h3>
 <p>Calculating <span class="arithmatex">\(E_{ij}\)</span> using (1) for a given CPO requires an <em>effective</em> rheology that takes the microstructure into account.</p>
 <p>In the simplest case, polycrystals may be regarded as an ensemble of interactionless grains (monocrystals), subject to either a homogeneous stress field over the polycrystal scale:</p>
 <div class="arithmatex">\[
@@ -257,8 +294,6 @@ E_{ij} = (1-\alpha)E_{ij}^{\mathrm{Sachs}} + {\alpha}E_{ij}^{\mathrm{Taylor}} ,
 <p class="admonition-title">Grain parameters</p>
 <p>The grain viscous parameters used for homogenization should be understood as the <em>effective</em> values needed to reproduce deformation experiments on polycrystals; they are not the values derived from experiments on single crystals.</p>
 </div>
-<h3 id="azumaplacidi">Azuma&mdash;Placidi</h3>
-<p>🚧 <em>Not yet documented.</em></p>
               
             </div>
           </div><footer>
