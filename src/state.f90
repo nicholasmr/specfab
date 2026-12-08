@@ -11,6 +11,8 @@ module state
     
     integer, private :: ii,kk,ll,mm,nn
     
+    integer, parameter :: dummy_state = 0 ! avoid f2py skip
+    
 contains
 
     subroutine get_lm(L, lm_L, nlm_len)

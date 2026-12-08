@@ -3,6 +3,10 @@
 #import code # code.interact(local=locals())
 import numpy as np
 import scipy.special as sp
+try:
+    from scipy.special import sph_harm_y # SciPy >= 1.15
+except ImportError: # SciPy < 1.15 (old sph_harm has swapped degree/order and angle arguments)
+    def sph_harm_y(l, m, colat, lon): return sp.sph_harm(m, l, lon, colat)
 
 from .utils import cart2sph
 from . import constants as sfconst
@@ -217,7 +221,7 @@ def discretize(nlm, lm, latres=50, lonres=2*50):
     else:
         nlmlen = nlmlen_from_nlm
         
-    F = np.real(np.sum([ nlm[ii]*sp.sph_harm(lm[1][ii], lm[0][ii], lon, colat) for ii in np.arange(nlmlen) ], axis=0))
+    F = np.real(np.sum([ nlm[ii]*sph_harm_y(lm[0][ii], lm[1][ii], colat, lon) for ii in np.arange(nlmlen) ], axis=0))
 
     return (F, lat, lon)
     

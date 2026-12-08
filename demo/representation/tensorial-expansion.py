@@ -54,7 +54,7 @@ F_ten = qi(0)*1  +  qi(2)*np.einsum('ab,abij->ij',dev_a2, r2)  +  qi(4)*np.einsu
 L = 4
 lm, nlm_len = state.get_lm(L)
 nlm = state.a4_to_nlm(a4)
-F_spc = np.real(np.sum([ nlm[ii]*sp.sph_harm(lm[1][ii], lm[0][ii], lon, colat) for ii in np.arange(nlm_len) ], axis=0))
+F_spc = np.real(np.sum([ nlm[ii]*sfplt.sph_harm_y(lm[0][ii], lm[1][ii], colat, lon) for ii in np.arange(nlm_len) ], axis=0))
 
 ### Plot
 

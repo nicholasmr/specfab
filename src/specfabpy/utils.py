@@ -271,29 +271,31 @@ class StateSpace():
 
 
     def plot_endmembers(self, ax, fs, ms=7.5, norm=sfconst.snorm, \
-                        show_circle=True, isolbl_above=True, 
+                        show_circle=True, show_planar=True, show_pole=True, isolbl_above=True, 
                         dy0=0.075, dx0_pole=-0.0, dx0_planar=0.0,
                         c_planar='k', c_circle='k', c_pole='k', c_iso='k',
-                        txt_pole='Pole', txt_planar='Planar', txt_circle='Circle'):
+                        txt_isotropic='Isotropic', txt_pole='Pole', txt_planar='Planar', txt_circle='Circle'):
 
         nl0_pole, nl0_planar, nl0_circle = nlm_ideal_cases(norm=norm)
         dy = dy0/norm
         
-        kwargs_mrk = dict(marker='o', ms=ms, ls='none', zorder=20)
-        kwargs_lbl = dict(ha='center', va='center', ma='center', fontsize=fs, zorder=20)
+        kwargs_mrk = dict(marker='o', ms=ms, ls='none', zorder=20, clip_on=False)
+        kwargs_lbl = dict(ha='center', va='center', ma='center', fontsize=fs, fontweight='bold', zorder=20)
         
         ax.plot(0, 0, c=c_iso, **kwargs_mrk)
-        ax.text(0, +dy if isolbl_above else -dy, r'{\bf Isotropic}', color=c_iso, **kwargs_lbl)
+        ax.text(0, +dy if isolbl_above else -dy, txt_isotropic, color=c_iso, **kwargs_lbl)
 
-        ax.plot(*nl0_pole, c=c_pole, **kwargs_mrk)
-        ax.text(nl0_pole[0]+dx0_pole/norm, nl0_pole[1]+dy, '{\\bf %s}'%(txt_pole), color=c_pole, **kwargs_lbl)
+        if show_pole:
+            ax.plot(*nl0_pole, c=c_pole, **kwargs_mrk)
+            ax.text(nl0_pole[0]+dx0_pole/norm, nl0_pole[1]+dy, txt_pole, color=c_pole, **kwargs_lbl)
 
-        ax.plot(*nl0_planar, c=c_planar, **kwargs_mrk)
-        ax.text(nl0_planar[0]+dx0_planar/norm, nl0_planar[1]+dy, '{\\bf %s}'%(txt_planar), color=c_planar, **kwargs_lbl)
+        if show_planar:
+            ax.plot(*nl0_planar, c=c_planar, **kwargs_mrk)
+            ax.text(nl0_planar[0]+dx0_planar/norm, nl0_planar[1]+dy, txt_planar, color=c_planar, **kwargs_lbl)
 
         if show_circle:
             ax.plot(*nl0_circle, c=c_circle, **kwargs_mrk)
-            ax.text(nl0_circle[0], nl0_circle[1]-dy, '{\\bf %s}'%(txt_circle), color=c_circle, **kwargs_lbl)
+            ax.text(nl0_circle[0], nl0_circle[1]-dy, txt_circle, color=c_circle, **kwargs_lbl)
 
 
     def setup_axis(self, ax, rng=np.arange(-5,5,0.25), fontsize=11, xlabel=r'$n_2^0/n_0^0$', ylabel=r'$n_4^0/n_0^0$', xlabelpad=None, ylabelpad=None, minorticks=True):

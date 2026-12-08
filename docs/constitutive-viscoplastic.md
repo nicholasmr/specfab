@@ -72,8 +72,8 @@ $$
 
 ### API
 
-* Forward rheology: `D = sf.rheo_fwd_tranisotropic(S, A, n, m, Ei)` 
-* Inverse rheology: `S = sf.rheo_rev_tranisotropic(D, A, n, m, Ei)`
+* Forward rheology: `D = sf.fwdrheo_tiso(S, A, n, m, Ei)` 
+* Inverse rheology: `S = sf.revrheo_tiso(D, A, n, m, Ei)`
 
 | Arguments | Description |
 | --- | --- |

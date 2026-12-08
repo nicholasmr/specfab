@@ -35,6 +35,8 @@ module irrep
 
     real(kind=dp), parameter, private :: s = sqrt(2.0d0) ! shorthand for Mandel routines
     
+    integer, parameter :: dummy_irrep = 0 ! avoid f2py skip
+    
 contains
 
     !---------------------------------

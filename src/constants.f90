@@ -106,6 +106,14 @@ module constants
     
     real(kind=dp), parameter :: snorm = 1/sqrt(4*Pi) ! Component l,m=0,0 that gives normalized distribution
 
-contains   
+contains
+    
+    function dummyroutine(x) result(y)
+        ! dummy routine to avoid f2py skip 
+        implicit none
+        integer, intent(in) :: x
+        integer             :: y
+        y=x
+    end
 
 end module constants

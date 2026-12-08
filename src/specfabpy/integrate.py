@@ -1,7 +1,8 @@
 # N. M. Rathmann <rathmann@nbi.ku.dk>, 2023-
 
 import numpy as np
-from progress.bar import Bar
+#from progress.bar import Bar
+from scipy.integrate import solve_ivp
 
 from . import constants as sfconst, state, kinematics, dynamics
 
@@ -32,10 +33,6 @@ def lagrangianparcel(DK, strain_target, L, Nt=100, dt=None, nlm0=None, verbose=T
         F     = np.array([kinematics.pureshear_F(DK['axis'], DK['q'], DK['tau'], dt*nt) for nt in np.arange(Nt+1)])
         ugrad = kinematics.pureshear_ugrad(DK['axis'], DK['q'], DK['tau'])
         
-    elif DK['type'] == 'rigidrotation' or DK['type'] == 'rr':
-        # strain_target is rotation angle
-        raise Exception('type="rigidrotation" not yet supported')
-        
     else:
         raise ValueError('Mode of deformation type="%s" not supported'%(DK['type']))
     
@@ -46,10 +43,8 @@ def lagrangianparcel(DK, strain_target, L, Nt=100, dt=None, nlm0=None, verbose=T
     ### State vector
 
     lm, nlm_len = state.get_lm(int(L))
-    nlm  = np.zeros((Nt+1,nlm_len), dtype=np.complex64)
-    if nlm0 is None: nlm[0,:] = state.nlm_iso(L) # initially isotropic distribution
-    else:            nlm[0,:] = nlm0 # initial state provided by caller
-    nlm_dummy = nlm[0,:].copy()
+    if nlm0 is None: nlm0 = state.nlm_iso(L) # initially isotropic distribution
+    nlm_dummy = nlm0.copy()
     
     ### Steady CPO operators
 
@@ -59,36 +54,27 @@ def lagrangianparcel(DK, strain_target, L, Nt=100, dt=None, nlm0=None, verbose=T
     if orireg_nu0 is None: M_REG = nu_mul * dynamics.M_REG(nlm_dummy, D) # use (scaled) version of per-L optimized regularization
     else:                  M_REG = dynamics.M_REG0(nlm_dummy, D, orireg_nu0, orireg_expo0) # use custom regularization with user defined "nu" and "expo"
     
-    # CDRX
-    M_CDRX = dynamics.M_CDRX(nlm_dummy) if (Lambda0 is not None) else M_zero
-
-    # Lattice rotation
-    M_LROT = dynamics.M_LROT(nlm_dummy, D, W, iota) if (iota is not None) else M_zero
-           
-    # DDRX, grad flow (linear) version
-    M_DDRX_GF = dynamics.M_DDRX_GF(nlm_dummy, S) if (GammaGF0 is not None) else M_zero
+    M_CDRX    = dynamics.M_CDRX(nlm_dummy)             if ( Lambda0 is not None) else M_zero
+    M_LROT    = dynamics.M_LROT(nlm_dummy, D, W, iota) if (    iota is not None) else M_zero
+    M_DDRX_GF = dynamics.M_DDRX_GF(nlm_dummy, S)       if (GammaGF0 is not None) else M_zero # DDRX, grad flow (linear) version
     
     ### Process rate factors 
     
     Gamma0_   =   Gamma0(ugrad=ugrad) if callable(Gamma0)   else Gamma0
-    GammaGF0_ = GammaGF0(ugrad=ugrad) if callable(GammaGF0) else GammaGF0 # EXPERIMENTAL
+    GammaGF0_ = GammaGF0(ugrad=ugrad) if callable(GammaGF0) else GammaGF0
     Lambda0_  =  Lambda0(ugrad=ugrad) if callable(Lambda0)  else Lambda0
     
     ### Euler integration
 
-    if verbose: bar = Bar('DK=%s :: L=%i :: Nt=%i :: dt=%.1e ::'%(DK['type'],L,Nt,dt), max=Nt-1, fill='#', suffix='%(percent).1f%% - %(eta)ds')
-    
-    for nt in np.arange(1,Nt+1):
-        nlm_prev = nlm[nt-1,:]
+    def ODE(t, nlm):
         M = M_LROT + M_REG
-        M += Lambda0_*M_CDRX if (Lambda0_ is not None) else M_zero
-        M += GammaGF0_*M_DDRX_GF if (GammaGF0_ is not None) else M_zero
-        M += Gamma0_*dynamics.M_DDRX(nlm_prev, S) if (Gamma0_ is not None) else M_zero
-        nlm[nt,:] = nlm_prev + dt*np.matmul(M, nlm_prev)
-        
-        if verbose: bar.next()
-    if verbose: bar.finish()
-            
+        if  Lambda0_ is not None: M += Lambda0_*M_CDRX
+        if GammaGF0_ is not None: M += GammaGF0_*M_DDRX_GF
+        if   Gamma0_ is not None: M += Gamma0_*dynamics.M_DDRX(nlm, S)
+        return np.matmul(M, nlm)
+
+    print('langrangianparcel(): DK=%s :: L=%i :: Nt=%i :: dt=%.1e'%(DK['type'],L,Nt,dt))
+    nlm = solve_ivp(ODE, (0, time[-1]), nlm0, t_eval=time, vectorized=False).y.T # CPO state along trajectory
     return nlm, F, time, ugrad
     
 #-------------------------

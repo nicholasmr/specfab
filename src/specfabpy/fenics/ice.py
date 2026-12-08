@@ -4,7 +4,7 @@ import numpy as np
 import matplotlib.tri as tri
 from dolfin import *
 from .CPO import CPO
-from .. import parameters as sfparams, utils, moments, viscoplastic, elastic
+from .. import parameters as sfparams, utils, moments, viscoplastic, elastic, waveprop
 from .rheology import Orthotropic, Isotropic
 
 class IceFabric(CPO):
@@ -35,7 +35,7 @@ class IceFabric(CPO):
         ### Bulk enhancement factors wrt axes ei=(e1,e2,e3)
 
         if   len(ei) == 0:          ei = self.mi_np.swapaxes(0,1) # use CPO eigenframe (mi[node,i,xyz]) so that Ei are eigenenhancements
-        elif len(ei[0].shape) == 1: ei = utils.ei_tile(ei, self.numdofs0) # ei[i][node,xyz] = (e1[node,xyz], e2, e3)
+        elif len(ei[0].shape) == 1: ei = utils.ei_tile(ei, self.numdofs) # ei[i][node,xyz] = (e1[node,xyz], e2, e3)
 
         if model == 'LTS':
             if self.gn != 1: raise ValueError('Ice.Ei(): only gn = 1 (linear viscous grains) is supported')
@@ -48,10 +48,14 @@ class IceFabric(CPO):
         elif model == 'DECAF':
             Ei_np = viscoplastic.Ei_tiso_DECAF_arr(self.nlm_np, *ei, self.Emin_DECAF, self.Emax_DECAF) # [node, Voigt index 1--6]
 
+        else:
+            raise ValueError('Ice.Ei(): model "%s" not supported'%(model))
+
         Ei = [Function(self.R) for _ in range(6)]
-        for kk in range(6): Ei[kk].vector()[:] = Ei_np[:,kk]
-        if elebased: return [self.elebased(Ei[ii]) for ii in range(6)]
-        if np:       return [self.to_numpy(Ei[ii]) for ii in range(6)]
+        for kk in range(6): Ei[kk].vector()[:] = np.ascontiguousarray(Ei_np[:,kk]) # dolfin ignores strides of non-contiguous arrays
+        if   elebased: return [self.to_elebased(Ei[ii]) for ii in range(6)]
+        elif to_numpy: return [self.to_numpy(Ei[ii])    for ii in range(6)]
+        else:          return Ei
        
        
     def E_CAFFE(self, u, D=None, to_numpy=False, elebased=False):
@@ -70,7 +74,7 @@ class IceFabric(CPO):
         else:        return self.to_numpy(E) if to_numpy else E
        
             
-    def E_EIE(self, u, Ei, mi, n, q=None, dim=2, to_numpy=False):
+    def E_EIE(self, u, n, q=None, dim=2, to_numpy=False):
 
         ### Equivalent isotropic enhancement factor (EIE) 
 
@@ -122,38 +126,34 @@ class IceFabric(CPO):
 
     def chi(self, u2, to_numpy=False):
 
-        ### Fabric compatibility measure chi
+        ### Fabric compatibility measure chi (elementwise)
 
         gam, u3, D3, n, Q = self.shearfrac_SSA(u2)
-        G = FunctionSpace(self.mesh, 'DG', 0)
-        gam = project(gam, G)
+        gam_np = gam.vector().get_local()
 
-        D_np = project(D3/sqrt(inner(D3,D3)), self.T).vector()[:] # normalized, flattened entries for all nodes
+        T0 = TensorFunctionSpace(self.mesh, 'DG', 0, shape=(3,3))
+        D_np = project(D3/sqrt(inner(D3,D3)), T0).vector().get_local().reshape((-1,3,3)) # normalized, [element,3,3]
                 
         N = outer(n,n) # shear plane normal
-        N_np = project(N/sqrt(inner(N,N)), self.T).vector()[:] # normalize, flattened entries for all nodes
+        N_np = project(N/sqrt(inner(N,N)), T0).vector().get_local().reshape((-1,3,3)) # normalized, [element,3,3]
 
-        ### Construct chi nodal-wise
+        nlm0 = self._nlm_np0() # elementwise CPO state, [element,coef]
+
+        ### Construct chi elementwise
 
         chi_np = np.zeros((self.numdofs0))
-        gam_np = gam.vector()[:]
         
         for nn in self.dofs0: 
             
-            a2 = moments.a2(self.nlm_np[nn,:])
+            a2 = moments.a2(nlm0[nn,:])
             a2 /= np.linalg.norm(a2) 
-
-            I3 = np.arange(nn*9,(nn+1)*9) # flattened entries for tensor at node nn
-            D = np.reshape(D_np[I3], (3,3))
-            N = np.reshape(N_np[I3], (3,3))
             
-            Dc = 1 - 2*self.coaxiality(D, a2)
-            Nc = 1 -   self.coaxiality(N, a2)/np.sin(np.deg2rad(45))
+            Dc = 1 - 2*self.coaxiality(D_np[nn], a2)
+            Nc = 1 -   self.coaxiality(N_np[nn], a2)/np.sin(np.deg2rad(45))
             chi_np[nn] = np.sqrt((1-gam_np[nn])*Dc**2 + gam_np[nn]*Nc**2)
 
-        chi = Function(G)
+        chi = Function(Q) # elebased
         chi.vector()[:] = chi_np[:]
-        chi = project(chi, Q) # elebased
         return self.to_numpy(chi) if to_numpy else chi
 
 
@@ -167,9 +167,9 @@ class IceFabric(CPO):
         return coaxiality
 
 
-    def Vi_elastic(self, x,y, theta,phi, alpha=1):
+    def Vi_elastic(self, *p, theta,phi, alpha=1):
     
-        nlm = self.get_state(x,y)
+        nlm = self.get_nlm(*p)
         vS1, vS2, vP = waveprop.Vi_elastic_tiso(nlm, alpha,self.Lame_grain,self.rho, theta,phi) # calculate elastic phase velocities using specfab
         return (vP, vS1, vS2)
                

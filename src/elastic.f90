@@ -7,6 +7,8 @@ module elastic
     use moments
 
     implicit none 
+    
+    integer, parameter :: dummy_elastic = 0 ! avoid f2py skip
 
 contains      
 

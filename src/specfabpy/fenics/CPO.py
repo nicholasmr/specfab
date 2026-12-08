@@ -214,12 +214,12 @@ class CPO():
         ### Staedy state CPO solver (d/dt = 0)
    
         isLIN = Gamma0 is None
+        dt = None # select steady problem
 
         if isLIN or LROT_guess:
         
             print('*** Solving linear problem %s'%('(for initial guess)' if (LROT_guess and (Gamma0 is not None)) else ''))
             
-            dt = None # select steady problem
             self.evolve(u,S, dt, iota=iota, Gamma0=None, Lambda0=Lambda0, **kwargs) # solution stored in self.s 
             
         if not isLIN:
@@ -305,6 +305,7 @@ class CPO():
             for ii in self.srng:
                 if ENABLE_LROT: self.Mk_LROT[kk][ii].vector()[:]     = Mk_LROT[kk,:,ii,:].flatten()
                 if ENABLE_DDRX: self.Mk_DDRX_src[kk][ii].vector()[:] = Mk_DDRX_src[kk,:,ii,:].flatten()
+                if ENABLE_CDRX: self.Mk_CDRX[kk][ii].vector()[:]     = Mk_CDRX[kk,:,ii,:].flatten()
                 if ENABLE_REG:  self.Mk_REG[kk][ii].vector()[:]      = Mk_REG[kk,:,ii,:].flatten()
 
         ### Construct weak form
@@ -457,6 +458,12 @@ class CPO():
         nlm = reducedrep.rnlm_to_nlm(rnlm, self.nlm_len) 
         return state.rotate_nlm_xz2xy(nlm) if xz2xy else nlm         
 
+    def _nlm_np0(self):
+        # Full-form nlm of elementwise (DG0) averaged state, order [element,coef] (xz model plane)
+        V0 = VectorFunctionSpace(self.mesh, 'DG', 0, dim=int(self.rnlm_len))
+        rnlm0 = project(self.s, V0, **self.kw_project).vector().get_local().reshape((-1, self.rnlm_len)) + 0j
+        return reducedrep.rnlm_to_nlm_arr(rnlm0, self.nlm_len)
+
 
     """
     DERIVED QUANTITIES
@@ -466,8 +473,8 @@ class CPO():
     def eigenframe(self, to_numpy=False, elebased=False):    
 
         if elebased:
-            mi   = np.array([self.to_elebased(self.mi[ii], fs=self.U0) for ii in range(3)])
-            lami = np.array([self.to_elebased(self.lami[ii])           for ii in range(3)])
+            mi   = [self.to_elebased(self.mi[ii], fs=self.U0) for ii in range(3)]
+            lami = [self.to_elebased(self.lami[ii])           for ii in range(3)]
             return (mi, lami)
         else:
             if to_numpy:

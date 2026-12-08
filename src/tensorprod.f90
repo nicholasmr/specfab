@@ -7,6 +7,8 @@ module tensorprod
     implicit none
 
     private :: kern_dinnX2, kern_dinnX4
+    
+    integer, parameter :: dummy_tensorprod = 0 ! avoid f2py skip
 
 contains
 

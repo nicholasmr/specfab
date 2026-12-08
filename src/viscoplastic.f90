@@ -19,6 +19,8 @@ module viscoplastic
     ! Newton solver for lambda'_i of Martin's orthotropic rheology, see lambdaprime()
     real(kind=dp), parameter, private :: lambdaprime_tol   = 1.0d-8 ! stop when E_11, E_22, E_33 are reproduced to within this relative error
     integer,       parameter, private :: lambdaprime_maxit = 50
+    
+    integer, parameter :: dummy_vp = 0 ! avoid f2py skip
 
 contains      
 
@@ -725,14 +727,12 @@ contains
     end
     
     function E_CAFFE_arr(nlm, tau, Emin, Emax, gn)  result(E)
-    
         implicit none
         complex(kind=dp), intent(in) :: nlm(:,:)
         real(kind=dp), intent(in)    :: tau(size(nlm,1),3,3), Emin, Emax
         integer, intent(in)          :: gn 
         real(kind=dp)                :: E(size(nlm,1))
         integer                      :: ii
-        
         E = 0.0d0 ! init
         do ii = 1,size(nlm,1)
             E(ii) = E_CAFFE(nlm(ii,:), tau(ii,:,:), Emin, Emax, gn)
@@ -754,6 +754,18 @@ contains
         do kk = 1,6
             tau = synthstress(e(:,vi(kk)), e(:,wi(kk)))
             Ei(kk) = E_CAFFE(nlm, tau, Emin, Emax, gn)
+        end do
+    end
+
+    function Ei_DECAF_arr(nlm, e1,e2,e3, Emin,Emax, gn) result (Ei)
+        implicit none
+        complex(kind=dp), intent(in) :: nlm(:,:)
+        real(kind=dp), intent(in)    :: e1(size(nlm,1),3), e2(size(nlm,1),3), e3(size(nlm,1),3), Emin, Emax
+        integer, intent(in)          :: gn
+        real(kind=dp)                :: Ei(size(nlm,1),6)
+        integer                      :: nn
+        do nn = 1,size(nlm,1)
+            Ei(nn,:) = Ei_DECAF(nlm(nn,:), e1(nn,:),e2(nn,:),e3(nn,:), Emin,Emax, gn)
         end do
     end
 

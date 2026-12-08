@@ -30,7 +30,7 @@ def discretize(nlm, lm, latres=60):
     lon, colat = phi, theta
     lat = np.pi/2-colat
     _,nlm_len = lm.shape
-    F = np.sum([ nlm[ii]*sp.sph_harm(lm[1][ii], lm[0][ii], phi,theta) for ii in np.arange(nlm_len) ], axis=0)
+    F = np.sum([ nlm[ii]*sfplt.sph_harm_y(lm[0][ii], lm[1][ii], theta, phi) for ii in np.arange(nlm_len) ], axis=0)
     F = np.real(F) # F is real but numerical errors might give small non-zero imag components
     return (F, lon,lat)
     
