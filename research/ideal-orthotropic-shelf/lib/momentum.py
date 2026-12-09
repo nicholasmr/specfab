@@ -1,9 +1,10 @@
-#!/usr/bin/python3
-# Nicholas M. Rathmann <rathmann@nbi.ku.dk>, 2024
+# N. M. Rathmann <rathmann@nbi.ku.dk>, 2024-
 
 import numpy as np
 from .constants import *
 from dolfin import *
+from specfabpy import utils as sfu
+from specfabpy.fenics.rheology import Orthotropic, Isotropic
 
 class MomentumBalance():
 
@@ -46,12 +47,12 @@ class MomentumBalance():
     def set_fabric(self, fabric): self.fabric = fabric
     def set_geometry(self, h, s): self.h, self.s = h, s
 
-    def set_E_EIE(self, *args):
-        self.Eiso = self.fabric.enhancementfactor.E_EIE(*args)
+    def set_E_EIE(self, *args, **kwargs):
+        self.Eiso = self.fabric.E_EIE(*args, elebased=True, **kwargs)
         return self.Eiso
 
-    def set_E_CAFFE(self, *args):
-        self.Eiso = self.fabric.enhancementfactor.E_CAFFE(*args)
+    def set_E_CAFFE(self, *args, **kwargs):
+        self.Eiso = self.fabric.E_CAFFE(*args, elebased=True, **kwargs)
         return self.Eiso
             
     def solve(self, u_guess, tolmul=1, relaxation=0.45, maxiter=150):
@@ -86,7 +87,7 @@ class MomentumBalance():
         F = Constant(DENSITY_ICE*GRAV_ACCEL)*self.h*inner(grad(self.s),v) * dx 
         
         # Viscous stresses
-        R = self.rheology.get_R(u, n, A, self.fabric.mi, self.fabric.Eij)
+        R = self.rheology.get_R(u, n, A, self.fabric.mi0, self.fabric.Ei(elebased=True))
         F += inner(self.h*R, sym(grad(v))) * dx
 
         # Pressure/stress BCs

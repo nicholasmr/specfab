@@ -14,7 +14,7 @@ from lib.model import *
 
 from dolfin import *
 
-from specfabpy import specfab as sf
+from specfabpy import state as sfst
 from specfabpy import plotting as sfplt
 from specfabpy.fenics.ice import IceFabric
 import specfabpy.fenics.tools as sffenicstools
@@ -38,13 +38,13 @@ if len(sys.argv) != 3:
     print('usage: %s [LROT|DDRX] L'%(sys.argv[0]))
     sys.exit(0)
 
-from R24config import *
-conf = R24config()
+from R25config import *
+conf = R25config()
 conf.rheology = 'Orthotropic'
 conf.fabdyn   = str(sys.argv[1]) # fabric dynamics type [LROT|DDRX]
 conf.L        = int(sys.argv[2]) # spectral truncation
 
-lm, nlm_len = sf.init(conf.L)
+lm, nlm_len = sfst.get_lm(conf.L)
 
 tstep = 100  # time step to plot of forward model (should correspond to a steady state)
 scale = 1e-3 # spatial scale
@@ -57,7 +57,7 @@ model.set_state(*state)
 coords, triang, meshpts = model.mesh.get_coords(scale=scale)
 fabric = model.momentum.fabric # shorthand used below
 u_true = model.momentum.u # shorthand used below
-pfJ = model.mesh.vertexvals_on_Q(fabric.pfJ)
+pfJ = model.mesh.vertexvals_on_Q(fabric.pfJ())
 
 ### Solve for steady-state fabric
 
@@ -68,16 +68,16 @@ print('*** Solving for steady-state CPO field')
 if fabric.fabdyn=='DDRX': 
     fabric.nu_realspace *= 2
 
-cpo = IceFabric(model.mesh.mesh, model.mesh.boundaries, L=fabric.L, modelplane=model.mesh.modelplane, symframe=fabric.symframe, \
-                nu_multiplier=fabric.nu_multiplier, nu_realspace=fabric.nu_realspace)
+cpo = IceFabric(model.mesh.mesh, model.mesh.boundaries, L=fabric.L, modelplane=model.mesh.modelplane, \
+                orireg_nu_mul=fabric.nu_multiplier, realreg_nu=fabric.nu_realspace)
 cpo.initialize() # isotropic by default when no arguments passed
 cpo.set_isotropic_BCs([DOM_ID__IN,]) # set isotropic on inflow/divide boundaries
 
 if   fabric.fabdyn == 'LROT': Gamma0 = None
-elif fabric.fabdyn == 'DDRX': Gamma0 = [fabric.Gamma0_Lilien23_lab(u_true, T) for T in np.linspace(-40+273.15,model.rheology.T,3)] # list of DDRX rate factors used to gradually approach solution 
+elif fabric.fabdyn == 'DDRX': Gamma0 = cpo.Arrhenius(u_true, model.rheology.T, *cpo.AQ_DDRX__L23_lab)
 S = sym(grad(u_true)) # assumes strain-rate and stress tensor are approximately coaxial
-cpo.solvesteady(u_true, S, iota=+1, Gamma0=Gamma0, LROT_guess=True)  
-pfJ_inferred = model.mesh.vertexvals_on_Q(cpo.pfJ) 
+cpo.solvesteady(u_true, S, iota=+1, Gamma0=Gamma0, LROT_guess=True, pcont=[0.05, 0.1, 0.5, 1])  
+pfJ_inferred = model.mesh.vertexvals_on_Q(cpo.pfJ()) 
 
 ### Shared for plotting 
 
@@ -165,7 +165,7 @@ for exp in ('true', 'infr'):
         ax = axODFs[ii if exp=='true' else ii+3]
         coords = (xi[ii]/scale, yi[ii]/scale)
         nlm = (fabric.get_nlm(*coords) if exp=='true' else cpo.get_nlm(*coords))/np.sqrt(4*np.pi)
-        if ROTATE_TO_XY: nlm = sf.rotate_nlm_xz2xy(nlm) # rotate to usual x--y map plane view for SSA models
+        if ROTATE_TO_XY: nlm = sfst.rotate_nlm_xz2xy(nlm) # rotate to usual x--y map plane view for SSA models
         lvlset = (np.linspace(0.0, 0.4, 8), lambda x,p:'%.1f'%x) if fabric.fabdyn=='LROT' else (np.linspace(0.0, 0.3, 8), lambda x,p:'%.1f'%x) # vary top level for more contrast to see DDRX contours in horizontal plane (xy shear fabrics)
         sfplt.plotODF(nlm, cpo.lm, ax, lvlset=lvlset, showcb=False, nchunk=None)
         sfplt.plotcoordaxes(ax, geo, axislabels='vuxi', negaxes=False, color='k', fontsize=FS+1.5)

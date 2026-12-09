@@ -1,5 +1,4 @@
-#!/usr/bin/python3
-# Nicholas M. Rathmann <rathmann@nbi.ku.dk>, 2024-
+# N. M. Rathmann <rathmann@nbi.ku.dk>, 2024-
 
 """
 Plot idealized model results for inferred equivalent isotropic enhancement factor
@@ -14,7 +13,8 @@ from lib.model import *
 
 from dolfin import *
 
-from specfabpy import specfab as sf
+from specfabpy import state as sfst
+from specfabpy import parameters as sfparams
 from specfabpy import plotting as sfplt
 from specfabpy import constants as sfconst
 
@@ -49,12 +49,12 @@ fext = 'pdf'
 fsave = '%s/stateplots/%i'%(conf.path_output(), tstep)
 #print(fsave)
 
-lm, nlm_len = sf.init(conf.L)
+lm, nlm_len = sfst.get_lm(conf.L)
 
 #tstep = 100  # time step to plot of forward model (should correspond to a steady state)
 scale = 1e-3 # spatial scale
 
-Emin, Emax = sfconst.ice['viscoplastic']['CAFFEdagger'] # Emin (Ec), Emax (Es) effective values for CAFFE to match EIE
+Emin, Emax, _ = sfparams.ice['viscoplastic']['CAFFEdagger'] # Emin (Ec), Emax (Es) effective values for CAFFE to match EIE
 
 ### Load model state 
 
@@ -66,8 +66,9 @@ h    = model.mesh.vertexvals_on_Q(model.mesh.h)
 ux   = model.mesh.vertexvals_on_Q(model.momentum.u.sub(0))
 uy   = model.mesh.vertexvals_on_Q(model.momentum.u.sub(1))
 fabric = model.momentum.fabric
-Exij = [model.mesh.vertexvals_on_Q(fabric.Exij[kk]) for kk in range(6)]
-pfJ  = model.mesh.vertexvals_on_Q(fabric.pfJ)
+Exi = fabric.Ei(ei=np.eye(3))
+Exij = [model.mesh.vertexvals_on_Q(Exi[kk]) for kk in range(6)]
+pfJ  = model.mesh.vertexvals_on_Q(fabric.pfJ())
 
 ### Shared for plotting 
 
@@ -201,11 +202,11 @@ if 1:
     for ii in np.arange(len(axODFs)):
         ax = axODFs[ii]
         nlm = fabric.get_nlm(xi[ii]/scale, yi[ii]/scale)/np.sqrt(4*np.pi) 
-        if ROTATE_TO_XY: nlm = sf.rotate_nlm_xz2xy(nlm) # rotate to usual x--y map plane view for SSA models
+        if ROTATE_TO_XY: nlm = sfst.rotate_nlm_xz2xy(nlm) # rotate to usual x--y map plane view for SSA models
         lvlset = (np.linspace(0.0, 0.4, 8), lambda x,p:'%.1f'%x) if conf.fabdyn=='LROT' else (np.linspace(0.0, 0.3, 8), lambda x,p:'%.1f'%x) # vary top level for more contrast to see DDRX contours in horizontal plane (xy shear fabrics)
         sfplt.plotODF(nlm, fabric.lm, ax, lvlset=lvlset, showcb=False, nchunk=None)
         sfplt.plotcoordaxes(ax, geo, axislabels='vuxi', negaxes=False, color='k', fontsize=FS+1.5)
-        mi, _ = sfcom.eigenframe(nlm, symframe=fabric.symframe, modelplane='xy') 
+        mi, _ = sfst.nlm_to_eig(nlm, 'xy') 
         sfplt.plotmi(ax, mi, geo)
         
         num = "%i"%(1+ii)
@@ -315,13 +316,13 @@ if 1:
 
     ### EIE
 
-    E_EIE_df = isomodel.momentum.set_E_EIE(u_true_df, fabric.Eij, fabric.mi, model.momentum.rheology.n) # note arguments are from the orthotropic model!
+    E_EIE_df = isomodel.momentum.set_E_EIE(u_true_df, model.momentum.rheology.n) # note arguments are from the orthotropic model!
     E_EIE = isomodel.mesh.vertexvals_on_Q(E_EIE_df)
     isomodel.tt = 0 # force fine-tolerance
     isomodel.integrate(0, **kwargs_integrate)
     u_EIE = vecmag_on_Q(isomodel.momentum.u)
 
-    _ = isomodel.momentum.set_E_EIE(u_true_df, [Constant(1)]*6, fabric.mi, model.momentum.rheology.n) # note arguments are from the orthotropic model!
+    _ = isomodel.momentum.set_E_EIE(u_true_df, model.momentum.rheology.n, Ei=[Constant(1)]*6) # note arguments are from the orthotropic model!
     isomodel.tt = 0 # force fine-tolerance
     isomodel.integrate(0, **kwargs_integrate)
     u_noE = vecmag_on_Q(isomodel.momentum.u)
@@ -332,7 +333,8 @@ if 1:
 
     ### CAFFE 
 
-    E_CAFFE_df = isomodel.momentum.set_E_CAFFE(fabric.s, u_true_df, Emin, Emax, 1) # note arguments are from the orthotropic model!
+    isomodel.momentum.fabric.Emin_CAFFE, isomodel.momentum.fabric.Emax_CAFFE = Emin, Emax
+    E_CAFFE_df = isomodel.momentum.set_E_CAFFE(u_true_df) # note arguments are from the orthotropic model!
     E_CAFFE = isomodel.mesh.vertexvals_on_Q(E_CAFFE_df)
     isomodel.tt = 0 # force fine-tolerance
     isomodel.integrate(0, **kwargs_integrate)

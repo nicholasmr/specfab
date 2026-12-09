@@ -14,9 +14,9 @@ from lib.model import *
 
 from dolfin import *
 
-from specfabpy import specfab as sf
+from specfabpy import state as sfst
 from specfabpy import plotting as sfplt
-from specfabpy import common as sfcom
+from specfabpy import utils as sfu, reducedrep
 from specfabpy.fenics.ice import IceFabric
 import specfabpy.fenics.tools as sffenicstools
 
@@ -38,13 +38,13 @@ if len(sys.argv) != 3:
     print('usage: %s [LROT|DDRX] L'%(sys.argv[0]))
     sys.exit(0)
 
-from R24config import *
-conf = R24config()
+from R25config import *
+conf = R25config()
 conf.rheology = 'Orthotropic'
 conf.fabdyn   = str(sys.argv[1]) # fabric dynamics type [LROT|DDRX]
 conf.L        = int(sys.argv[2]) # spectral truncation
 
-lm, nlm_len = sf.init(conf.L)
+lm, nlm_len = sfst.get_lm(conf.L)
 
 tstep = 100  # time step to plot of forward model (should correspond to a steady state)
 scale = 1e-3 # spatial scale
@@ -65,23 +65,23 @@ if 0:
 #    u_df = project(Expression(('3.4*x[0]','0'), degree=1), model.momentum.U)
     
     D2 = sym(grad(u_df))
-    D = sfcom.mat3d(D2, fabric.modelplane)
+    D = sfu.mat3d(D2, fabric.modelplane)
 
     x,y,z = np.eye(3)
     q = z
 #    q = (z+x)
     q /= np.linalg.norm(q)
-    rnlm = sf.nlm_to_rnlm(sf.nlm_ideal(q, 0, conf.L), fabric.nlm_len)
-    fabric.initialize(wr=rnlm)
+    rnlm = reducedrep.nlm_to_rnlm(sfst.nlm_ideal(q, 0, conf.L), fabric.rnlm_len)
+    fabric.initialize(sr=np.real(rnlm))
 
 ### Calculate fields 
 
 Q0 = FunctionSpace(model.mesh.mesh, "DG", 0)
 
-shearfrac_df, *_ = model.momentum.fabric.enhancementfactor.shearfrac_SSA(u_df)
+shearfrac_df, *_ = model.momentum.fabric.shearfrac_SSA(u_df)
 shearfrac        = shearfrac_df.compute_vertex_values(model.mesh.mesh)
 
-chi_df = model.momentum.fabric.enhancementfactor.chi(u_df, fabric.s, verbose=True)
+chi_df = model.momentum.fabric.chi(u_df)
 chi    = chi_df.compute_vertex_values(model.mesh.mesh)
 print(chi[-10:])
 

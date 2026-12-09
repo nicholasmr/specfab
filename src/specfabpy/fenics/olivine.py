@@ -5,7 +5,7 @@ import numpy as np
 import matplotlib.tri as tri
 from dolfin import *
 
-from .. import utils, state, elastic, waveprop
+from .. import utils, state, viscoplastic, elastic, waveprop
 from .. import parameters as sfparams
 from .CPO import CPO as fenics_CPO
 from .FSE import FSE as fenics_FSE

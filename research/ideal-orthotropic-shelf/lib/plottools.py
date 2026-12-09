@@ -1,5 +1,4 @@
-#!/usr/bin/python3
-# Nicholas M. Rathmann <rathmann@nbi.ku.dk>, 2024-
+# N. M. Rathmann <rathmann@nbi.ku.dk>, 2024-
 
 from .constants import *
 from .defaultconfig import *
@@ -118,7 +117,7 @@ def plot_diagnostics(model, conf, fname):
     
     ax = ax_eig
     
-    deltaeig = project(abs(model.momentum.fabric.lam1-model.momentum.fabric.lam2),Q)
+    deltaeig = project(abs(model.momentum.fabric.lami[0]-model.momentum.fabric.lami[1]),Q)
     lbl=r'$\vert \lambda_1 - \lambda_2 \vert$'
     ticks = np.arange(0.1, 0.7 +1e-3, 0.1)
     plot_panel(ax, deltaeig, model.mesh.mesh, triang, ticks, cmc.lapaz_r, lbl, WIDTH,LENGTH, extend='both', dtickcbar=1)
@@ -127,7 +126,7 @@ def plot_diagnostics(model, conf, fname):
     set_subplot_label(ax, 2, r'$\mathbf{b}$')
     
     if 1:
-        lam3 = project(model.momentum.fabric.lam3, Q)
+        lam3 = project(model.momentum.fabric.lami[2], Q)
         F = lam3.compute_vertex_values(model.mesh.mesh) # vertical eigenvalue
         CS1 = ax.tricontour(triang, F, levels=[0.2, 0.4, 0.6], colors='k')
         ax.clabel(CS1, CS1.levels, inline=True, fmt='%.1f', fontsize=FS)
@@ -142,7 +141,10 @@ def plot_diagnostics(model, conf, fname):
         X,Y   = np.meshgrid(xv, yv)
         Xv,Yv = X.flatten(), Y.flatten()
         
-        mi, _ = model.momentum.fabric.eigenframe(Xv, Yv, reduce2D=True)
+#        mi, _ = model.momentum.fabric.eigenframe(Xv, Yv, reduce2D=True)
+#        m1, m2 = mi[:,0,:], mi[:,1,:] # mi[node,i,xyz]
+        mi, _ = model.momentum.fabric.eigenframe_pointwise(Xv, Yv)
+        mi = mi[:,:,[0,2]] # reduce to model plane (xz)
         m1, m2 = mi[:,0,:], mi[:,1,:] # mi[node,i,xyz]
                 
         kwargs = dict(scale=7.5**2, width=0.0025)
@@ -158,7 +160,8 @@ def plot_diagnostics(model, conf, fname):
 
     ax = ax_Eij
     
-    F = project(model.momentum.fabric.Exx, Q)
+    Exx, Eyy, Ezz, Eyz, Exz, Exy = model.momentum.fabric.Ei(ei=np.eye(3))
+    F = project(Exx, Q)
     lbl='$E_{xx}$'
     ticks = np.arange(0.3, 1.2 +1e-3, 0.1)
     divnorm = mpl.colors.TwoSlopeNorm(vmin=ticks[0], vcenter=1, vmax=ticks[-1])
@@ -166,7 +169,7 @@ def plot_diagnostics(model, conf, fname):
     plot_panel(ax, F, model.mesh.mesh, triang, ticks, cmap, lbl, WIDTH,LENGTH, extend='both', dtickcbar=1, norm=divnorm)
     ax.triplot(triang, lw=0.075, color='0.35')
     
-    Eij = project(model.momentum.fabric.Exz,Q).compute_vertex_values(model.mesh.mesh) # xz because that is the model horizontal plane
+    Eij = project(Exz,Q).compute_vertex_values(model.mesh.mesh) # xz because that is the model horizontal plane
     CS1 = ax.tricontour(triang, Eij, levels=[1.4, 1.8], colors='k')
     ax.clabel(CS1, CS1.levels, inline=True, fmt=r'%.1f', fontsize=FS-1) # fmt=r'$E_{xx}=%.1f$'
     h1,_ = CS1.legend_elements()
@@ -195,7 +198,7 @@ def plot_diagnostics(model, conf, fname):
             sfplt.plotODF(nlm, model.momentum.fabric.lm, ax, lvlset=(np.linspace(0.0, 0.4, 8), lambda x,p:'%.1f'%x), showcb=False)
             sfplt.plotcoordaxes(ax, geo, axislabels='xi', color='k', fontsize=FS+1)
             
-            mi, _ = model.momentum.fabric.eigenframe(conf.odf_x[ii], conf.odf_y[ii])
+            mi, _ = model.momentum.fabric.eigenframe_pointwise(conf.odf_x[ii], conf.odf_y[ii])
             sfplt.plotmi(ax, mi, geo, marker='.', ms=10, markeredgewidth=1.0, zorder=10, colors=(sfplt.c_dred,sfplt.c_dgreen,sfplt.c_dblue))
             set_subplot_label(ax, 2, r'$({\bf %s})$'%(mrk[ii]), frameon=False, bbox=(0.0,1.2))
             

@@ -34,47 +34,40 @@ class IceFabric(CPO):
     
         ### Bulk enhancement factors wrt axes ei=(e1,e2,e3)
 
-        if   len(ei) == 0:          ei = self.mi_np.swapaxes(0,1) # use CPO eigenframe (mi[node,i,xyz]) so that Ei are eigenenhancements
-        elif len(ei[0].shape) == 1: ei = utils.ei_tile(ei, self.numdofs) # ei[i][node,xyz] = (e1[node,xyz], e2, e3)
+        nlm_np, mi_np, numdofs = (self.nlm0_np, self.mi0_np, self.numdofs0) if elebased else (self.nlm_np, self.mi_np, self.numdofs)
+
+        if   len(ei) == 0:          ei = mi_np.swapaxes(0,1) # use CPO eigenframe (mi[node,i,xyz]) so that Ei are eigenenhancements
+        elif len(ei[0].shape) == 1: ei = utils.ei_tile(ei, numdofs) # ei[i][node,xyz] = (e1[node,xyz], e2, e3)
 
         if model == 'LTS':
             if self.gn != 1: raise ValueError('Ice.Ei(): only gn = 1 (linear viscous grains) is supported')
             if not(0 <= self.alpha <= 1): raise ValueError('Ice.Ei(): alpha should be between 0 and 1')
-            Ei_np = viscoplastic.Ei_tiso_arr(self.nlm_np, *ei, self.gEi, self.alpha, self.gn) # [node, Voigt index 1--6]
-            # Set erroneously negative E_ij to a very small value (flow inhibiting), since can be slightly 
-            # negative when it should be very small but positive if truncation L is not large enough in transient CPO modelling
-            Ei_np[Ei_np < 0] = 1e-2 
-        
+            Ei_np = viscoplastic.Ei_tiso_arr(nlm_np, *ei, self.gEi, self.alpha, self.gn).T # -> [Voigt index i, node]
+            Ei_np[Ei_np < 0] = 1e-2 # fix if needed (typically due to truncation error)
         elif model == 'DECAF':
-            Ei_np = viscoplastic.Ei_DECAF_arr(self.nlm_np, *ei, self.Emin_DECAF, self.Emax_DECAF, self.gn_DECAF) # [node, Voigt index 1--6]
-
+            Ei_np = viscoplastic.Ei_DECAF_arr(nlm_np, *ei, self.Emin_DECAF, self.Emax_DECAF, self.gn_DECAF).T # -> [Voigt index i, node]
         else:
             raise ValueError('Ice.Ei(): model "%s" not supported'%(model))
 
-        Ei = [Function(self.R) for _ in range(6)]
-        for kk in range(6): Ei[kk].vector()[:] = np.ascontiguousarray(Ei_np[:,kk]) # dolfin ignores strides of non-contiguous arrays
-        if   elebased: return [self.to_elebased(Ei[ii]) for ii in range(6)]
-        elif to_numpy: return [self.to_numpy(Ei[ii])    for ii in range(6)]
-        else:          return Ei
+        Ei = [self.np_to_elebased(Ei_np[kk]) for kk in range(6)] if elebased else [self.np_to_nodalbased(Ei_np[kk]) for kk in range(6)]
+        return [self.to_numpy(Ei[kk]) for kk in range(6)] if to_numpy else Ei
        
        
     def E_CAFFE(self, u, D=None, to_numpy=False, elebased=False):
 
-        ### CAFFE model (Placidi et al., 2010)
+        ### CAFFE model
 
-        if D is None: 
-            D = project(sym(grad(u)), self.G, **self.kw_project).vector()[:]
-            D3 = self.mat3d(D)
-        else:         
-            D3 = project(D, self.T).vector().get_local().reshape((-1, 3, 3))
+        G, T = (self.G0, self.T0) if elebased else (self.G, self.T)
+        if D is None: D3_np = self.mat3d(project(sym(grad(u)), G, **self.kw_project).vector()[:], elebased=elebased)
+        else:         D3_np = project(D, T).vector().get_local().reshape((-1, 3, 3))
+        nlm_np = self.nlm0_np if elebased else self.nlm_np
         
-        E = Function(self.R)
-        E.vector()[:] = viscoplastic.E_CAFFE_arr(self.nlm_np, D3, self.Emin_CAFFE, self.Emax_CAFFE, self.gn_CAFFE)[:]
-        if elebased: return self.to_elebased(E)
-        else:        return self.to_numpy(E) if to_numpy else E
+        E_np = viscoplastic.E_CAFFE_arr(nlm_np, D3_np, self.Emin_CAFFE, self.Emax_CAFFE, self.gn_CAFFE)
+        E = self.np_to_elebased(E_np) if elebased else self.np_to_nodalbased(E_np)
+        return self.to_numpy(E) if to_numpy else E
        
             
-    def E_EIE(self, u, n, q=None, dim=2, to_numpy=False):
+    def E_EIE(self, u, n, q=None, dim=2, Ei=None, to_numpy=False, elebased=False):
 
         ### Equivalent isotropic enhancement factor (EIE) 
 
@@ -83,20 +76,20 @@ class IceFabric(CPO):
         if dim==2: D = as_tensor(utils.mat3d(D, self.modelplane)) # 2x2 to 3x3 strain-rate tensor
         
         ort = Orthotropic(n=Constant(n))
-        iso = Isotropic(  n=Constant(n))
-        Ei = self.Ei(model='LTS')
-        epsE_ort = sqrt(inner(ort.C_inv(D, self.mi, Ei), D)) # effective strain rate
+        iso = Isotropic(n=Constant(n))
+
+        if Ei is None: Ei = self.Ei(model='LTS', elebased=elebased)
+        mi = self.mi0 if elebased else self.mi
+        epsE_ort = sqrt(inner(ort.C_inv(D, mi, Ei), D)) # effective strain rate
         epsE_iso = sqrt(inner(iso.C_inv(D),D))
         EIE = (epsE_ort/epsE_iso)**(q) # equivalent isotropic enhancement factor
-        E = project(EIE, self.R0) # elebased
+        E = project(EIE, self.R0 if elebased else self.R)
         return self.to_numpy(E) if to_numpy else E
 
 
     def shearfrac_SSA(self, u2, to_numpy=False):
 
         ### Shear fraction for SSA flows (Graham et al., 2018)
-
-        Q = self.R0 # DG0 (elebased)
 
         if self.modelplane in ('xy','yz'):
             z = as_vector([0,0,1])
@@ -118,6 +111,7 @@ class IceFabric(CPO):
         eps_prime = sqrt(dot(F,F)) # eqn (7) 
         
         eps_E = sqrt(inner(D3,D3)/2)
+        Q = self.R0
         gamma = project(eps_prime/eps_E, Q) # shear fraction; normalized by effective strain rate
         if to_numpy: gamma = self.to_numpy(gamma)
                 
@@ -130,22 +124,17 @@ class IceFabric(CPO):
 
         gam, u3, D3, n, Q = self.shearfrac_SSA(u2)
         gam_np = gam.vector().get_local()
-
-        T0 = TensorFunctionSpace(self.mesh, 'DG', 0, shape=(3,3))
-        D_np = project(D3/sqrt(inner(D3,D3)), T0).vector().get_local().reshape((-1,3,3)) # normalized, [element,3,3]
-                
+        D_np = project(D3/sqrt(inner(D3,D3)), self.T0).vector().get_local().reshape((-1,3,3)) # normalized, [element,3,3]
         N = outer(n,n) # shear plane normal
-        N_np = project(N/sqrt(inner(N,N)), T0).vector().get_local().reshape((-1,3,3)) # normalized, [element,3,3]
-
-        nlm0 = self._nlm_np0() # elementwise CPO state, [element,coef]
+        N_np = project(N/sqrt(inner(N,N)), self.T0).vector().get_local().reshape((-1,3,3)) # normalized, [element,3,3]
 
         ### Construct chi elementwise
 
         chi_np = np.zeros((self.numdofs0))
-        
+
         for nn in self.dofs0: 
             
-            a2 = moments.a2(nlm0[nn,:])
+            a2 = moments.a2(self.nlm0_np[nn,:])
             a2 /= np.linalg.norm(a2) 
             
             Dc = 1 - 2*self.coaxiality(D_np[nn], a2)

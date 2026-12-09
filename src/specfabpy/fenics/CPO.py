@@ -54,6 +54,8 @@ class CPO():
         self.rnlm_iso  = [constants.snorm] + [0]*(self.rnlm_len-1) # normalized isotropic state
         self.rnlm_zero = [0]*(self.rnlm_len)
 
+        self.update_aux_elebased = True
+
         ### Regularization: real space (R^3)
         # specfab does not use any sophisticated stabilization at this point, but relies a poor-man's (isotropic) laplacian term that simply spatially smooths the solution
         
@@ -123,14 +125,14 @@ class CPO():
         
         # state space
         self.R0 = FunctionSpace(self.mesh, *ele0)
+        self.V0 = VectorFunctionSpace(self.mesh, *ele0, dim=int(self.rnlm_len))
         self.numdofs0 = self.R0.dim()
         self.dofs0 = np.arange(self.numdofs0)
         
         # vectors and tensors
         self.U0 = VectorFunctionSpace(self.mesh, *ele0, dim=3) # for vectors
-        #self.U_assigner0 = FunctionAssigner(self.U0, [self.R0, self.R0, self.R0]) # for constructing vectors from their components
-        #self.G0 = TensorFunctionSpace(self.mesh, *ele0, shape=(2,2))
-        #self.T0 = TensorFunctionSpace(self.mesh, *ele0, shape=(3,3))
+        self.G0 = TensorFunctionSpace(self.mesh, *ele0, shape=(2,2))
+        self.T0 = TensorFunctionSpace(self.mesh, *ele0, shape=(3,3))
         
         ### Solver config
         
@@ -406,24 +408,22 @@ class CPO():
     """
     HELPERS
     """
-
+    
+    
     def update_aux(self):
 
-        ### Update nodal (numpy) state vectors and CPO eigenframe, needed by derived quantities that call specfab per node (Ei, pfJ, etc.)
+        ### Update nodal (numpy) state vectors and CPO eigenframe, needed by derived quantities
 
         R, U, ASSIGN = self.R, self.U, self.U_assigner
         
         # State
-        if self.ISREAL: sr_R, si_R = self.V2R(self.s,R), [project(Constant(0),R)]*self.rnlm_len # (sr_R, 0)
-        else:           sr_R, si_R = self.V2R(self.s.sub(0),R), self.V2R(self.s.sub(1),R) # (sr_R, si_R)
-        
+        sr_R, si_R = self.get_s_comp(R)
         self.rnlm_np = np.array([ sr_R[ii].vector()[:] + 1j*si_R[ii].vector()[:] for ii in self.srng ]).T
         self.nlm_np = reducedrep.rnlm_to_nlm_arr(self.rnlm_np, self.nlm_len)
         self.mi_np, self.lami_np = state.nlm_to_eig_arr(self.nlm_np, self.modelplane) # [node,i,xyz], [node,i]
        
-        self.lami = [Function(R) for _ in range(3)]
-        for ii in range(3): self.lami[ii].vector()[:] = self.lami_np[:,ii] 
-        
+        self.lami = [self.np_to_nodalbased(self.lami_np[:,ii]) for ii in range(3)]        
+
         self.mi = [Function(U) for _ in range(3)]
         mij = [Function(R) for _ in range(3)] # (mi)_j components of a given vector mi
         for ii in range(3): # loop over vectors (m1,m2,m3)
@@ -431,38 +431,53 @@ class CPO():
                 mij[jj].vector()[:] = self.mi_np[:,ii,jj] # [node,i,xyz]
             ASSIGN.assign(self.mi[ii], mij) # set vector components of mi
 
-              
+
+        # nlm of elementwise (DG0) averaged state, order [element,coef] (xz model plane)
+        if self.update_aux_elebased:
+            sr_R0, si_R0 = self.get_s_comp(self.R0)
+            rnlm0 = np.array([ sr_R0[ii].vector()[:] + 1j*si_R0[ii].vector()[:] for ii in self.srng ]).T
+            nlm0  = reducedrep.rnlm_to_nlm_arr(rnlm0, self.nlm_len)
+            mi0, lami0 = state.nlm_to_eig_arr(nlm0, self.modelplane) # [element,i,xyz], [element,i]
+            self.nlm0_np = nlm0
+            self.mi0_np  = mi0
+            self.lami0 = [self.np_to_elebased(lami0[:,ii]) for ii in range(3)]        
+            self.mi0   = [self.np_to_elebased(mi0[:,ii,:]) for ii in range(3)] # (m1,m2,m3) on DG0        
+
+
+    def get_s_comp(self, R):
+        if self.ISREAL: sr_R, si_R = self.V2R(self.s, R), [project(Constant(0), R)]*self.rnlm_len # (sr_R, 0)
+        else:           sr_R, si_R = self.V2R(self.s.sub(0), R), self.V2R(self.s.sub(1), R)       # (sr_R, si_R)        
+        return (sr_R, si_R)
+
     def V2R(self, sV, R):
         sV_sub = sV.split()
         sR_sub = [project(sV_sub[ii], R, **self.kw_project) for ii in self.srng] 
         return sR_sub
-        
-    def mat3d(self, D2, dn=4):
-        D2 = np.array([ D2[nn*dn:(nn+1)*dn] for nn in self.dofs ]) # -> [node, D2 flat index 0 to 3]
-        return utils.mat3d_arr(D2, self.modelplane, reshape=True) # -> [node,3,3]
-        
+
+    def np_to_elebased(self, vals, fs=None):
+        f = Function(fs if fs is not None else (self.R0 if vals.ndim==1 else self.U0))
+        f.vector().set_local(np.ascontiguousarray(vals).flatten())
+        f.vector().apply('insert')
+        return f    
+
+    def np_to_nodalbased(self, vals, fs=None):
+        #f = Function(self.R if fs is None else fs)
+        #f.vector()[:] = vals
+        #return f
+        FS = fs if fs is not None else (self.R if vals.ndim==1 else self.U)
+        return self.np_to_elebased(vals, fs=FS)
+
     def to_numpy(self, field, dim=1):
         field_np = field.compute_vertex_values(self.mesh)
         if dim > 1:
             n_verts = self.numdofs # self.mesh.num_vertices()
-            field_np = field_np.reshape((dim, n_verts)).T
+            field_np = field_np.reshape((dim, n_verts)).T # [N,3]
         return field_np
 
-    def to_elebased(self, field, fs=None):
-        return project(field, self.R0 if fs is None else fs, **self.kw_project)
-
-    def get_nlm(self, *p, xz2xy=False):    
-        # Extract CPO at point p (i.e., full-form nlm)
-        if self.ISREAL: rnlm = self.s(*p) + 0j
-        else:           rnlm = self.s.sub(0)(*p) + 1j * self.s.sub(1)(*p)
-        nlm = reducedrep.rnlm_to_nlm(rnlm, self.nlm_len) 
-        return state.rotate_nlm_xz2xy(nlm) if xz2xy else nlm         
-
-    def _nlm_np0(self):
-        # Full-form nlm of elementwise (DG0) averaged state, order [element,coef] (xz model plane)
-        V0 = VectorFunctionSpace(self.mesh, 'DG', 0, dim=int(self.rnlm_len))
-        rnlm0 = project(self.s, V0, **self.kw_project).vector().get_local().reshape((-1, self.rnlm_len)) + 0j
-        return reducedrep.rnlm_to_nlm_arr(rnlm0, self.nlm_len)
+    def mat3d(self, D2, dn=4, elebased=False):
+        dofs = self.dofs0 if elebased else self.dofs
+        D2 = np.array([D2[nn*dn:(nn+1)*dn] for nn in dofs]) # -> [node, D2 flat index 0 to 3]
+        return utils.mat3d_arr(D2, self.modelplane, reshape=True) # -> [node,3,3]
 
 
     """
@@ -471,33 +486,24 @@ class CPO():
     
 
     def eigenframe(self, to_numpy=False, elebased=False):    
-
-        if elebased:
-            mi   = [self.to_elebased(self.mi[ii], fs=self.U0) for ii in range(3)]
-            lami = [self.to_elebased(self.lami[ii])           for ii in range(3)]
-            return (mi, lami)
-        else:
-            if to_numpy:
-                mi   = np.array([self.to_numpy(self.mi[ii], dim=3) for ii in range(3)]) # [i,node,xyz]
-                lami = np.array([self.to_numpy(self.lami[ii])      for ii in range(3)]) # [i,node]
-            else:
-                mi, lami = self.mi, self.lami
-            return (mi, lami)
-
+        # Shorthand for easy getting eigenframe
+        mi, lami = (self.mi0, self.lami0) if elebased else (self.mi, self.lami)
+        return ([self.to_numpy(_, dim=3) for _ in mi], [self.to_numpy(_) for _ in lami]) if to_numpy else (mi, lami)
 
     def eigenframe_pointwise(self, *p, **kwargs):
-
         xf, yf = np.array(p[0], ndmin=1), np.array(p[1], ndmin=1) # (point num, x/y value)
         nlm = np.array([self.get_nlm(xf[pp],yf[pp], **kwargs) for pp in range(len(xf))]) # (point num, nlm coefs)
         mi, lami = state.nlm_to_eig_arr(nlm, self.modelplane)
         return (mi, lami) if nlm.shape[0] > 1 else (mi[0], lami[0])
-        
-    
+
+    def get_nlm(self, *p, xz2xy=False):    
+        # Extract CPO at point p (i.e., full-form nlm)
+        if self.ISREAL: rnlm = self.s(*p) + 0j
+        else:           rnlm = self.s.sub(0)(*p) + 1j * self.s.sub(1)(*p)
+        nlm = reducedrep.rnlm_to_nlm(rnlm, self.nlm_len) 
+        return state.rotate_nlm_xz2xy(nlm) if xz2xy else nlm     
+
     def pfJ(self, to_numpy=False, *args, **kwargs):
-
-        ### Pole figure J index
-
-        J = Function(self.R)
-        J.vector()[:] = state.pfJ_arr(self.nlm_np, *args, **kwargs)[:]
+        J = self.np_to_nodalbased(state.pfJ_arr(self.nlm_np, *args, **kwargs))
         return self.to_numpy(J) if to_numpy else J
-                         
+
