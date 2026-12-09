@@ -9,13 +9,13 @@ if len(glob.glob('specfabpy/*.so')) == 0:
 else:
     setup(
         name="specfabpy",
-        version="2026.12.8",
+        version="2026.12.9",
         author="Nicholas M. Rathmann and David A. Lilien",
         author_email="rathmann@nbi.ku.dk",
         description="specfab Python module",
         url="https://github.com/nicholasmr/specfab",
         install_requires=[
-            "numpy>=1.24", "scipy", "matplotlib", "cmasher", "cartopy", "tabulate"
+            "numpy>=1.24", "scipy", "matplotlib", "cmasher", "cartopy", "tabulate", "xarray"
         ],
         packages=find_packages(include=["specfabpy", "specfabpy.*"]),
         include_package_data=True,

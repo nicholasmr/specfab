@@ -9,7 +9,6 @@ from .. import state, elastic, waveprop
 from .. import parameters as sfparams
 from .CPO import CPO as fenics_CPO
 from .FSE import FSE as fenics_FSE
-from .enhancementfactor import *
 
 class OlivineFabric():
 
@@ -60,8 +59,8 @@ class OlivineFabric():
             self.SDM_n.set_state(sn)
 
 
-    def get_state(self, x, y):
-        return (self.SDM_n.get_nlm(x,y), self.SDM_b.get_nlm(x,y))
+    def get_state(self, *p):
+        return (self.SDM_n.get_nlm(*p), self.SDM_b.get_nlm(*p))
 
 
     def initialize(self):
@@ -69,12 +68,12 @@ class OlivineFabric():
         self.SDM_b.initialize() # isotropic
         
         
-    def get_FSE(self, x, y):
-        return self.FSE.eigenframe(x,y)
+    def get_FSE(self, *p):
+        return self.FSE.eigenframe(*p)
         
         
     def pfJ(self, *args, **kwargs):
-        return self.pfJ(self.SDM_n.s, *args, **kwargs)
+        return self.SDM_n.pfJ(*args, **kwargs)
         
         
     def set_isotropic_BCs(self, *args, **kwargs):
@@ -113,28 +112,30 @@ class OlivineFabric():
     
         ### Bulk enhancement factors wrt axes ei=(e1,e2,e3)
         
-        # TODO: VERIFY THIS REWRITE THAT USES THE NEW SPECFAB API
-
         if   len(ei) == 0:          ei = self.SDM_n.mi_np.swapaxes(0,1) # use CPO eigenframe (mi[node,i,xyz]) so that Ei are eigenenhancements
-        elif len(ei[0].shape) == 1: ei = utils.ei_tile(ei, self.SDM_n.numdofs0) # ei[i][node,xyz] = (e1[node,xyz], e2, e3)
+        elif len(ei[0].shape) == 1: ei = utils.ei_tile(ei, self.SDM_n.numdofs) # ei[i][node,xyz] = (e1[node,xyz], e2, e3)
 
         if model == 'LTS':
             if self.gn != 1: raise ValueError('Ice.Ei(): only gn = 1 (linear viscous grains) is supported')
             if not(0 <= self.alpha <= 1): raise ValueError('Ice.Ei(): alpha should be between 0 and 1')
-            Ei_np = viscoplastic.Ei_ortho_arr(SDM_b.nlm_np, SDM_n.nlm_np, 0*SDM_n.nlm_np, *ei, self.gEi, self.alpha, self.gn) # [node, Voigt index 1--6]
+            Ei_np = viscoplastic.Ei_ortho_arr(self.SDM_b.nlm_np, self.SDM_n.nlm_np, 0*self.SDM_n.nlm_np, *ei, self.gEi, self.alpha, self.gn) # [node, Voigt index 1--6]
             # Set erroneously negative E_ij to a very small value (flow inhibiting), since can be slightly 
             # negative when it should be very small but positive if truncation L is not large enough in transient CPO modelling
             Ei_np[Ei_np < 0] = 1e-2 
-        
+
+        else:
+            raise ValueError('Ice.Ei(): model "%s" not supported'%(model))
+
         Ei = [Function(self.R) for _ in range(6)]
-        for kk in range(6): Ei[kk].vector()[:] = Ei_np[:,kk]
-        if elebased: return [self.SDM_n.elebased(Ei[ii]) for ii in range(6)]
-        if np:       return [self.SDM_n.to_numpy(Ei[ii]) for ii in range(6)]
+        for kk in range(6): Ei[kk].vector()[:] = np.ascontiguousarray(Ei_np[:,kk]) # dolfin ignores strides of non-contiguous arrays
+        if   elebased: return [self.to_elebased(Ei[ii]) for ii in range(6)]
+        elif to_numpy: return [self.to_numpy(Ei[ii])    for ii in range(6)]
+        else:          return Ei
         
             
-    def Vi_elastic(self, x,y, theta,phi, alpha=1):
+    def Vi_elastic(self, *p, theta,phi, alpha=1):
         alpha = 1 # only strain homogenization is so far supported (alpha=1)
-        nlm, blm = self.get_state(x,y)
+        nlm, blm = self.get_state(*p)
         vlm = 0*nlm # estimate from joint ODF (nlm and blm) if zero
         vS1, vS2, vP = waveprop.Vi_elastic_ortho(blm, nlm, vlm, alpha,self.Lame_grain,self.rho, theta,phi) # calculate elastic phase velocities using specfab
         return (vP, vS1, vS2)

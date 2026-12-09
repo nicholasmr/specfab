@@ -65,7 +65,7 @@ contains
         end do
     end
     
-    function Vi_elastic_ortho__discrete(mi, alpha,Lame_grain,rho, theta,phi) result (Vi)
+    function Vi_elastic_ortho_discrete(mi, alpha,Lame_grain,rho, theta,phi) result (Vi)
 
         ! Elastic phase velocities (qP, qS1, qS2) given ensemble of crystallographic axes (m1', m2', m3') and propagation directions (theta, phi) 
         ! *** Only Voigt homogenization is supported (alpha is dummy variable for now) ***
@@ -182,7 +182,7 @@ contains
         a2v = a2_Mandel(nlm)
         a4v = a4_Mandel(nlm)
         a2mat = mvec_to_mat(a2v) ! = a2
-        KM_anticomm = matmul(ksq,a2mat) + matmul(a2mat,ksq) ! = {a2,ksq} for k=kvert=[0,0,1]
+        KM_anticomm = anticommutator(ksq,a2mat) ! = {a2,ksq} for k=kvert=[0,0,1]
         Qnorm = k2/2*identity + (k1+k2/2)*ksq + k3*KM_anticomm + k4*mvec_to_mat(matmul(a4v,mat_to_mvec(ksq))) + 0.5d0*k5*(a2mat + dinn(a2mat,ksq)*identity + KM_anticomm)
     end
 

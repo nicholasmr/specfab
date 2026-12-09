@@ -18,12 +18,10 @@ from matplotlib.colors import LinearSegmentedColormap
 import matplotlib.ticker as mticker
 import matplotlib.colors
 import cartopy.crs as ccrs
-
 #from mpl_toolkits.mplot3d import Axes3D
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
-
 import cmasher as cmr
-import cartopy.crs as ccrs
+#import cartopy.crs as ccrs
 
 import warnings
 
@@ -66,6 +64,8 @@ fontsize_default = 12
 
 kwargs_gl_default = {'ylocs':np.arange(-90,90+30,30), 'xlocs':np.arange(0,360+45,45), 'linewidth':0.5, 'color':'black', 'alpha':0.25, 'linestyle':'-'}
 kwargs_cb_default = {}
+
+isodist = sfconst.snorm # local copy for plotODF
 
 ### Routines
 
@@ -524,7 +524,7 @@ def plotPlm(ax, l,m, \
     
     
 def plotcdot(ax, ulm, hlm, \
-        showcb=True, showgl=True, hidetruncerr=True, # options/flags \
+        showcb=True, showgl=True, # options/flags \
         norm=None, resmul=10, lresmul=1, nchunk=None, # general \
         cmap='YlOrBr', lvls=np.arange(0, 0.8+0.01, 0.2), # colormap and lvls \ 
         cbfraction=0.075, cbaspect=9, cborientation='horizontal', cbpad=0.1, cblabel=r'$\norm{\vb{\dot{c}}}/\norm{\grad\vb{u}}$', cblabelpad=None, cbtickintvl=2, extend=None, # colorbar \

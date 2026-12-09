@@ -16,8 +16,7 @@ sys.path.insert(0, '..')
 from localheader import * 
 from experiments import * # experiment definitions (data structures for experiment files, etc.)
 
-from specfabpy import specfab as sf
-from specfabpy import discrete as sfdsc
+from specfabpy import constants, utils
 from specfabpy import plotting as sfplt
 FS = sfplt.setfont_tex(fontsize=12)
 
@@ -64,16 +63,16 @@ for expr in experiments:
         ### Lowest-order representation for reference
 
         nlm_L2 = nlm.copy()
-        nlm_L2[sf.L2len:] = 0
+        nlm_L2[constants.L2len:] = 0
         
         nlmr_L2 = nlmr.copy()
-        nlmr_L2[sf.L2len:] = 0
+        nlmr_L2[constants.L2len:] = 0
         
         ### Save correlation for later plotting
         
-        corr['n20'].append(np.real(nlmr[sf.I20])) # nl0 are identically real 
-        corr['n40'].append(np.real(nlmr[sf.I40]))
-        corr['n60'].append(np.real(nlmr[sf.I60]))
+        corr['n20'].append(np.real(nlmr[constants.I20])) # nl0 are identically real 
+        corr['n40'].append(np.real(nlmr[constants.I40]))
+        corr['n60'].append(np.real(nlmr[constants.I60]))
         
         """
         Setup figure for plotting the derived ODF and rotated c-axes of the sample.
@@ -109,7 +108,7 @@ for expr in experiments:
 
             for axi in (ax1,ax2,ax3): 
                 sfplt.plotcoordaxes(axi, geo, **kwargs_cax)
-                plot_points(axi, *get_deg(sfdsc.colat2lat(m_colat), m_lon), **kwargs_m)
+                plot_points(axi, *get_deg(utils.colat2lat(m_colat), m_lon), **kwargs_m)
                         
             ### Plot -- rotated frame
             
@@ -121,7 +120,7 @@ for expr in experiments:
                         
             for axi in (ax1r,ax2r,ax3r): 
                 sfplt.plotcoordaxes(axi, geo, **kwargs_cax)
-                plot_points(axi, *get_deg(sfdsc.colat2lat(mnew_colat), mnew_lon), **kwargs_m)
+                plot_points(axi, *get_deg(utils.colat2lat(mnew_colat), mnew_lon), **kwargs_m)
 
             ### Save figure
 

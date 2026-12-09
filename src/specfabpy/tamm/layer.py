@@ -1,10 +1,10 @@
-# Nicholas M. Rathmann <rathmann@nbi.ku.dk>, 2021-
+# N. M. Rathmann <rathmann@nbi.ku.dk>, 2021-
 
 """
 Wraps a spectral fabric formulation around the Passler and Paarmann (2017,2019) layer class implemented by M. Jeannin (2019)
 """
 
-from ..specfabpy import specfabpy as sf__
+from .. import moments
 
 import numpy as np
 import numpy.linalg as lag
@@ -43,13 +43,13 @@ class Layer(Layer_PPJ):
         
         # Fabric frame 
         self.nlm_0   = nlm # Save copy
-        self.ccavg_0 = sf__.a2(self.nlm_0) # <c^2> in fabric frame
+        self.ccavg_0 = moments.a2(self.nlm_0) # <c^2> in fabric frame
         
         # Measurement frame
         self.beta = beta
         Qz = np.diag([np.exp(+1j*m*self.beta) for m in [0, -2,-1,0,+1,+2]]) # Rotation matrix for rotations about the vertical z-axis.
         self.nlm = np.matmul(Qz, self.nlm_0) 
-        self.ccavg = sf__.a2(self.nlm) # <c^2> in measurement frame
+        self.ccavg = moments.a2(self.nlm) # <c^2> in measurement frame
         
         # Calculate permitivity tensor and (transfer) matrices
         self.epsilon = self.get_epsavg(self.ccavg)  

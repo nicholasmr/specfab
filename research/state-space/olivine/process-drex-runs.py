@@ -19,7 +19,7 @@ sys.path.insert(0, '..')
 from localheader import * 
 from experiments import * # experiment definitions (data structures for experiment files, etc.)
 
-from specfabpy import specfab as sf
+from specfabpy import state
 
 #--------------------
 # Select experiments to process
@@ -34,7 +34,7 @@ experiments = (expr_DREX_uc, expr_DREX_ue, expr_DREX_ss)
 # Process selected experiments
 #--------------------
 
-lm, nlm_len = sf.init(6)
+lm, nlm_len = state.get_lm(6)
 
 USE_DREX_FOR_v = 0
 
@@ -45,7 +45,7 @@ def load_axes(fullfname):
     
 def axes_to_nlm(axes):
     a6 = np.array([ np.einsum('i,j,k,l,m,n',r,r,r,r,r,r) for r in axes]).mean(axis=0) # construct <c^6>
-    return sf.a6_to_nlm(a6) 
+    return state.a6_to_nlm(a6) 
 
 for expr in experiments:
 

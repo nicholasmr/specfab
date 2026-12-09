@@ -156,23 +156,23 @@ class IceRadar(IceFabric):
         
         return (Phh,Pvv)
 
+### Port code if needed at a later point ###
 
-    def get_n2m(self):
-    
-        ### Return absolute value of n20, n21, n22 coefficients on DG0
-    
-        nlm_np = self.enhancementfactor._nlm_nodal(self.s) 
+#    def get_n2m(self):
+#    
+#        ### Return absolute value of n20, n21, n22 coefficients on DG0
+#    
+#        nlm_np = self.enhancementfactor._nlm_nodal(self.s) 
 
-        n20 = Function(self.enhancementfactor.R)
-        n21 = Function(self.enhancementfactor.R)
-        n22 = Function(self.enhancementfactor.R)
+#        n20 = Function(self.enhancementfactor.R)
+#        n21 = Function(self.enhancementfactor.R)
+#        n22 = Function(self.enhancementfactor.R)
 
-        n20.vector()[:] = np.abs(nlm_np[:,self.sf.I20+0]) 
-        n21.vector()[:] = np.abs(nlm_np[:,self.sf.I20+1]) 
-        n22.vector()[:] = np.abs(nlm_np[:,self.sf.I20+2]) 
+#        n20.vector()[:] = np.abs(nlm_np[:,self.sf.I20+0]) 
+#        n21.vector()[:] = np.abs(nlm_np[:,self.sf.I20+1]) 
+#        n22.vector()[:] = np.abs(nlm_np[:,self.sf.I20+2]) 
 
-        return n20, n21, n22
-        
+#        return n20, n21, n22        
     
 #    def get_dlam(self):
 #    

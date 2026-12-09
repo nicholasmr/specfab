@@ -339,7 +339,7 @@ Module golf
       C6(1:3, 4:6) = C6(1:3, 4:6) * sqrt(2.0_dp)
   end
 
-  function rheo_rev_orthotropic_dimless(eps, n, m1,m2,m3, Eij) result(tau) ! nopy
+  function revrheo_ortho_dimless(eps, n, m1,m2,m3, Eij) result(tau) ! nopy
 
       implicit none
       real(kind=dp), intent(in) :: eps(3,3), n, m1(3),m2(3),m3(3), Eij(6)

@@ -51,7 +51,7 @@ contains
         real(kind=dp), intent(out) :: mm(3,3),L(3,3), I1,I4
 
         mm = outer(m,m)
-        L  = matmul(X,mm) + matmul(mm,X)
+        L  = anticommutator(X,mm) ! matmul(X,mm) + matmul(mm,X)
         I1 = X(1,1) + X(2,2) + X(3,3)
         I4 = dinn(X,mm)
     end

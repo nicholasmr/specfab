@@ -9,6 +9,7 @@ from . import constants as sfconst, state, kinematics, dynamics
 def lagrangianparcel(DK, strain_target, L, Nt=100, dt=None, nlm0=None, verbose=True, \
                     iota=None, Lambda0=None, Gamma0=None, GammaGF0=None, # fabric process params \
                     nu_mul=1, orireg_nu0=None, orireg_expo0=None, # regularization \
+                    **kwargs # for solve_ivp(**kwargs)
     ):
 
     """
@@ -48,7 +49,7 @@ def lagrangianparcel(DK, strain_target, L, Nt=100, dt=None, nlm0=None, verbose=T
     
     ### Steady CPO operators
 
-    M_zero = np.zeros((nlm_len,nlm_len), dtype=np.complex64)
+    M_zero = np.zeros((nlm_len,nlm_len), dtype=np.complex128)
 
     # Regularization
     if orireg_nu0 is None: M_REG = nu_mul * dynamics.M_REG(nlm_dummy, D) # use (scaled) version of per-L optimized regularization
@@ -73,8 +74,8 @@ def lagrangianparcel(DK, strain_target, L, Nt=100, dt=None, nlm0=None, verbose=T
         if   Gamma0_ is not None: M += Gamma0_*dynamics.M_DDRX(nlm, S)
         return np.matmul(M, nlm)
 
-    print('langrangianparcel(): DK=%s :: L=%i :: Nt=%i :: dt=%.1e'%(DK['type'],L,Nt,dt))
-    nlm = solve_ivp(ODE, (0, time[-1]), nlm0, t_eval=time, vectorized=False).y.T # CPO state along trajectory
+    if verbose: print('DK=%s :: L=%i :: Nt=%i :: dt=%.1e'%(DK['type'],L,Nt,dt))
+    nlm = solve_ivp(ODE, (0, time[-1]), nlm0, t_eval=time, vectorized=False, **kwargs).y.T # CPO state along trajectory
     return nlm, F, time, ugrad
     
 #-------------------------

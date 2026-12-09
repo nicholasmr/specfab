@@ -5,14 +5,14 @@ import numpy as np
 import copy, sys, os, code # code.interact(local=locals())
 import cartopy.crs as ccrs
 
-from specfabpy import specfab as sf
+from specfabpy import constants, state
 from specfabpy import plotting as sfplt
 
 import matplotlib.pyplot as plt
 import matplotlib as mpl
 import matplotlib.gridspec as gridspec
 
-lm, nlm_len = sf.init(4) 
+lm, nlm_len = state.get_lm(4) 
 FS = sfplt.setfont_tex(fontsize=13)
 geo, prj = sfplt.getprojection(rotation=-90-45, inclination=45)
 kw_fig = dict(transparent=True, bbox_inches='tight', pad_inches=0.025)
@@ -20,7 +20,7 @@ kw_fig = dict(transparent=True, bbox_inches='tight', pad_inches=0.025)
 def plot_nlm(a2, fname, ei=None, title='n', micolor='black'):
 
     nlm = np.zeros(nlm_len, dtype=np.complex128)
-    nlm[:sf.L2len] = sf.a2_to_nlm(a2)
+    nlm[:constants.L2len] = state.a2_to_nlm(a2)
 
     scale = 1
     fig = plt.figure(figsize=(1.125*scale,1.3*scale))

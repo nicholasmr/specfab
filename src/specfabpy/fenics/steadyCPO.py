@@ -336,8 +336,12 @@ class steadyCPO():
         ### Translate points so that (x0,y0) is new origin
         
         xt, yt = self.coords[0]-xoffset, self.coords[1]-yoffset # translated coords
-        x0t, y0t = self.x0-xoffset, self.y0-yoffset # mesh corners
-        x1t, y1t = self.x1-xoffset, self.y1-yoffset # mesh corners
+        #x0t, y0t = self.x0-xoffset, self.y0-yoffset # mesh corners
+        #x1t, y1t = self.x1-xoffset, self.y1-yoffset # mesh corners
+        self.x0 -= xoffset
+        self.x1 -= xoffset
+        self.y0 -= yoffset
+        self.y1 -= yoffset
 
         # rotate points around new origin
         if rotang:

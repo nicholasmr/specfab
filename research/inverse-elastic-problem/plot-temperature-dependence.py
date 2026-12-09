@@ -10,6 +10,7 @@ import matplotlib.pyplot as plt
 import matplotlib.gridspec as gridspec
 from matplotlib.ticker import AutoMinorLocator
 
+from specfabpy import state, waveprop
 from Cij import * # elastic constants
 from plottools import *
 
@@ -189,12 +190,12 @@ if 0:
 
     # Calculated phase velocities for isotropic fabric (using specfab)
     from specfabpy import specfabpy as sf 
-    lm, nlm_len = sf.init(4) # L=4 suffices for this purpose
+    lm, nlm_len = state.get_lm(4) # L=4 suffices for this purpose
     nlm = np.zeros(nlm_len)
     nlm[0] = 1/np.sqrt(4*np.pi)
     alpha = 1 # Reuss-Voigt weight
     theta, phi = 0,0 # propagation direction (doesn't matter, considering an isotropic fabric)
-    vi = sf.Vi_elastic_tiso(nlm, alpha, gB68, rhoi, theta,phi)
+    vi = waveprop.Vi_elastic_tiso(nlm, alpha, gB68, rhoi, theta,phi)
     vP,vS1,vS2  = vi[2,0], vi[0,0], vi[1,0]
 
     # Compare...

@@ -1,16 +1,12 @@
 # N. M. Rathmann and D. Shapero, 2024-
 
 """
-*** NOT IN WORKING STATE -- NEEDS TO BE UPDATED TO NEW SPECFAB API ***
-"""
-
-"""
-Test firedrake interface for specfab.
+Demo of Firedrake interface.
 
 Assumes a time-constant, non-uniform shear flow in vertical cross-section (xz) domain.
 """
 
-import copy, sys, time, code # code.interact(local=locals())
+import os, copy, sys, time, code # code.interact(local=locals())
 import numpy as np
 
 import cartopy.crs as ccrs
@@ -35,7 +31,7 @@ Fabric problem setup
 Nt = 20 # number of time steps to take
 L  = 8  # spectral truncation *** set L=8 or L=10 unless debugging ***
 
-kw_num = dict(nu_multiplier=1, nu_realspace=1e-3, modelplane='xz') # nu_realspace must be adjusted when changing mesh/resolution (trial-and-error so that solution is stable and smooth)
+kw_num = dict(L=L, realreg_nu_mul=1, realreg_nu=1e-3, modelplane='xz') # nu_realspace must be adjusted when changing mesh/resolution (trial-and-error so that solution is stable and smooth)
 
 DEBUG__STEADYSTATE = False # Do not solve time-dependent problem but show steady state solution
 
@@ -46,15 +42,6 @@ Tice = -15 # Ice temperature (deg. C) for DDRX rate factor
 
 ENABLE_DDRX = False
 
-### Viscous anisotropy homogenization parameters
-
-alpha     = 0.455     # Taylor--Sachs homogenization weight
-Ei_grain  = (1, 1e3)  # (Ecc, Eca) grain enhancements
-n_grain   = 1         # grain power-law exponent (only n_grain=1 supported)
-E_CAFFE   = (0.1, 10, 1) # (Emin, Emax, n_grain) of CAFFE
-
-kw_VA = dict(alpha=alpha, Ei_grain=Ei_grain, n_grain=n_grain, E_CAFFE=E_CAFFE)
-
 """
 Setup firedrake fabric class
 """
@@ -62,19 +49,18 @@ Setup firedrake fabric class
 ### Mesh and function spaces
 
 nx = ny = 16
-mesh = fd.UnitSquareMesh(nx, ny, diagonal='right') #, diagonal='crossed')
-boundaries = (1,2,3,4) 
+mesh = fd.UnitSquareMesh(nx, ny, diagonal='right')
+boundaries = (1,2,3,4) # boundary ids of UnitSquareMesh: x=0, x=1, y=0, y=1
 x = fd.SpatialCoordinate(mesh)
 V = fd.VectorFunctionSpace(mesh, "CG", 1)
 T = fd.TensorFunctionSpace(mesh, "CG", 2)
-Q = fd.FunctionSpace(mesh, "CG", 1) # for projecting scalar fabric measures
 
 ### Velocity field
 
 u0, H = 1, 1
 expr = fd.as_vector(( u0*(x[1]/H)**2, 0 )) # non-uniform horizontal shear
 u = fd.Function(V).interpolate(expr)
-tau = fd.project(fd.sym(fd.grad(u)), T) # assume driving stress is coaxial to strain-rate (in two-way coupling this should be modelled tau) 
+tau = fd.project(fd.sym(fd.grad(u)), T) # assume driving stress is coaxial to strain-rate (in two-way coupling this should be modelled tau)
 
 h_min = 1/nx
 v_max = abs(u.dat.data_ro).max()
@@ -83,26 +69,22 @@ dt = 2*dt_CFL # more aggresive time-stepping than CFL
 
 ### Initialize fabric module
 
-fabric = IceFabric(mesh, boundaries, L, **kw_num, **kw_VA) # initializes as isotropic fabric field
+fabric = IceFabric(mesh, boundaries, **kw_num) # initializes as isotropic fabric field
 fabric.set_isotropic_BCs((1,)) # isotropic ice incoming from left-hand boundary, remaining boundaries are free (no fabric fluxes)
-
-Gamma0 = Gamma0_list = None
-if ENABLE_DDRX:
-    Gamma0      = fabric.Gamma0_Lilien23_EDC(u,Tice+273.15)
-    Gamma0_list = [fabric.Gamma0_Lilien23_EDC(u,_+273.15) for _ in np.linspace(-40,Tice,3)] # list of DDRX rate factors used to gradually approach solution 
+Gamma0 = fabric.Arrhenius(u,Tice +273.15, *fabric.AQ_DDRX__L23_EDC) if ENABLE_DDRX else None
 
 """
-Solve for steady state 
+Solve for steady state
 """
 
-fabric.solvesteady(u, tau, iota=iota, Gamma0=Gamma0_list, LROT_guess=True)
-pfJ_steady = fabric.get_pfJ().copy(deepcopy=True)
+fabric.solvesteady(u, tau, iota=iota, Gamma0=Gamma0, LROT_guess=True)
+pfJ_steady = fabric.pfJ(to_numpy=True)
 
 """
 Time evolution
 """
 
-if not DEBUG__STEADYSTATE: 
+if not DEBUG__STEADYSTATE:
     fabric.initialize() # reset to isotropic after solving for steady state
 
 nn = 0
@@ -112,20 +94,22 @@ while nn < Nt:
 
     nn += 1
     t  += dt
-    
+
     if not DEBUG__STEADYSTATE:
         print("*** Step %i :: dt=%.2e, t=%.2e" % (nn, dt, t))
-        fabric.evolve(u, tau, dt, iota=iota, Gamma0=Gamma0) # automatically updates derived properties (Ei, pfJ, etc.)
-    
+        fabric.evolve(u, tau, dt, iota=iota, Gamma0=Gamma0) # automatically updates derived properties (Eij, pfJ, etc.)
+
     ### Plot results
-        
+
+    os.system('mkdir -p simpleshear-output')
+
     if nn==1 or nn%1==0:
-    
+
         fname = 'simpleshear-output/simpleshear-%s-%i.png'%('LROT' if Gamma0 is None else 'DDRX', nn) # %02d
         print('... plotting model state: %s'%(fname))
 
         ### Setup figure
-        
+
         figscale = 1.2
         figsize = (20*figscale, 9*figscale)
         fig = plt.figure(figsize=figsize)
@@ -133,62 +117,64 @@ while nn < Nt:
         axr1 = [fig.add_subplot(gs[0,ii]) for ii in range(6)]
         axr2 = [fig.add_subplot(gs[1,ii]) for ii in range(6)]
         axes = np.concatenate((axr1,axr2))
-        
+
         kwargs_cb = dict(aspect=22, fraction=0.2, orientation='horizontal')
 
         ### Plot J index
 
         ax = axr1[0]
-        h = fd.pyplot.tricontourf(fd.project(fabric.pfJ,Q), axes=ax, levels=np.arange(1, 3+1e-3, 0.2), extend='max', cmap='YlGnBu')
+        h = ax.tricontourf(fabric.triang, fabric.pfJ(to_numpy=True), levels=np.arange(1, 3+1e-3, 0.2), extend='max', cmap='YlGnBu')
         cbar = plt.colorbar(h, ax=ax, **kwargs_cb)
         cbar.ax.set_xlabel(r'$J$ index')
-        h = fd.pyplot.quiver(u, axes=ax, cmap='Reds', width=0.0075)
-        
+#        h = fd.pyplot.quiver(u, axes=ax, cmap='Reds', width=0.0075)
+
         ax = axr1[1]
-        h = fd.pyplot.tricontourf(fd.project(pfJ_steady,Q), axes=ax, levels=np.arange(1, 3+1e-3, 0.2), extend='max', cmap='YlGnBu')
+        h = ax.tricontourf(fabric.triang, pfJ_steady, levels=np.arange(1, 3+1e-3, 0.2), extend='max', cmap='YlGnBu')
         cbar = plt.colorbar(h, ax=ax, **kwargs_cb)
         cbar.ax.set_xlabel(r'$J$ index (steady-state)')
-        h = fd.pyplot.quiver(u, axes=ax, cmap='Reds', width=0.0075)
+#        h = fd.pyplot.quiver(u, axes=ax, cmap='Reds', width=0.0075)
 
         ax = axr1[2]
         lvls_E = np.arange(0.6, 2+1e-3, 0.1)
         divnorm_E = colors.TwoSlopeNorm(vmin=np.amin(lvls_E), vcenter=1, vmax=np.amax(lvls_E))
         kwargs_E = dict(levels=lvls_E, norm=divnorm_E, extend='both', cmap='PuOr_r')
-        h = fd.pyplot.tricontourf(fd.project(fabric.E_CAFFE,Q), axes=ax, **kwargs_E)
+        h = ax.tricontourf(fabric.triang, fabric.E_CAFFE(u, to_numpy=True), **kwargs_E)
         cbar = plt.colorbar(h, ax=ax, **kwargs_cb)
         cbar.ax.set_xlabel(r'$E$ (CAFFE)')
-        
+
         c = ['Reds', 'Greens', 'Blues']
+        mi, lami = fabric.eigenframe(to_numpy=True)
         for ii, ax in enumerate(axr1[3:]):
-            h = fd.pyplot.tricontourf(fd.project(fabric.lami[ii],Q), axes=ax, levels=np.arange(0.0, 1+1e-3, 0.1), extend='neither', cmap=c[ii])
+            h = ax.tricontourf(fabric.triang, lami[ii], levels=np.arange(0.0, 1+1e-3, 0.1), extend='neither', cmap=c[ii])
             cbar = plt.colorbar(h, ax=ax, **kwargs_cb)
             cbar.ax.set_xlabel(r'$\lambda_%i$'%(ii+1))
 
         idx = ['11','22','33','23','13','12'] # Voigt ordering
+        Ei = fabric.Ei(to_numpy=True)
         for ii, ax in enumerate(axr2[:]):
-            h = fd.pyplot.tricontourf(fd.project(fabric.Ei[ii],Q), axes=ax, **kwargs_E)
+            h = ax.tricontourf(fabric.triang, Ei[ii], **kwargs_E)
             cbar = plt.colorbar(h, ax=ax, **kwargs_cb)
             cbar.ax.set_xlabel(r'$E_{%s}$'%(idx[ii]))
-       
-        # plot grids 
+
+        # plot grids
         for ax in axes:
             ax.set_aspect('equal')
             ax.set_xlabel('$x$')
             ax.set_ylabel('$z$')
             ax.set_xlim([0,1])
             ax.set_ylim([0,1])
-            fd.pyplot.triplot(mesh, axes=ax, interior_kw=dict(lw=0.1), boundary_kw=dict(lw=5, clip_on=False))
+            ax.triplot(fabric.triang, lw=0.35, color='0.3')
 
         ### ODF insets
-        
+
         def plot_ODF(p, pax, mrk, W=0.15):
-            
+
             geo, prj = sfplt.getprojection(rotation=-110, inclination=50)
-            axin = plt.axes([*pax, W,W], projection=prj) 
+            axin = plt.axes([*pax, W,W], projection=prj)
             axin.set_global()
             sfplt.plotODF(fabric.get_nlm(*p), fabric.lm, axin, cmap='Greys', cblabel='ODF', lvlset=(np.linspace(0.0, 0.3, 6), lambda x,p:'%.1f'%x), showcb=True)
             sfplt.plotcoordaxes(axin, geo, color='k')
-            mi, lami = fabric.eigenframe(*p)
+            mi, lami = fabric.eigenframe_pointwise(*p)
             sfplt.plotmi(axin, mi, geo, ms=15, colors=(sfplt.c_dred,sfplt.c_dgreen,sfplt.c_dblue))
             axin.set_title(r'@ "%s"'%(mrk))
             for ax in axes: points, = ax.plot(*p, mrk, markersize=12, markeredgewidth=1.1, markeredgecolor='k', markerfacecolor='w')
@@ -197,14 +183,14 @@ while nn < Nt:
         plot_ODF((0.1,0.1), (0.3,0.07), '^')
         plot_ODF((0.5,0.4), (0.4,0.07), 'X')
         plot_ODF((0.9,0.6), (0.5,0.07), 's')
-            
-        axr2[4].text(-0.6, -1.2, '${\\bf m}_1$ is red\n${\\bf m}_2$ is green\n${\\bf m}_3$ is blue', ha='left', ma='left')
-            
+
+        axr2[4].text(-0.7, -1.2, '${\\bf m}_1$ is red\n${\\bf m}_2$ is green\n${\\bf m}_3$ is blue', ha='left', ma='left')
+
         ### Save plot
-        
+
         plt.savefig(fname, dpi=100)
         plt.close()
         print('... step complete')
-        
+
         if DEBUG__STEADYSTATE: break
-        
+

@@ -6,7 +6,7 @@ import numpy as np
 import scipy.special as sp
 import cartopy.crs as ccrs
 
-from specfabpy import specfab as sf
+from specfabpy import state
 from specfabpy import plotting as sfplt
 FS = sfplt.setfont_tex(fontsize=17)
 
@@ -80,8 +80,8 @@ if 1:
     ax = newfig()
     #ax.set_title(r'$n(\theta,\phi)$', pad=10, fontsize=FS)
     ax.set_title(r'$\psi(\theta,\phi)$', pad=10, fontsize=FS)
-    lm, nlm_len = sf.init(2) 
+    lm, nlm_len = state.get_lm(2) 
     a2 = np.diag([0.1, 0.3, 0.6])
-    nlm = sf.a2_to_nlm(a2)
+    nlm = state.a2_to_nlm(a2)
     sfplt.plotODF(nlm, lm, ax, lvlset=(np.linspace(0,0.30,9), lambda x,p:'%.1f'%x) , showcb=False, nchunk=None)
     plt.savefig('Ylm/nlm.pdf', **kw_save)

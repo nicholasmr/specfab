@@ -471,7 +471,7 @@ contains
             error stop "specfab error: Sachs homogenization does not support value of n_grain"
         end if
 
-        eps = eve0*tau - cI*dinn(eve2,tau)*identity + cM*a4tau + cL*(matmul(tau,eve2)+matmul(eve2,tau))
+        eps = eve0*tau - cI*dinn(eve2,tau)*identity + cM*a4tau + cL*anticommutator(tau,eve2) !*(matmul(tau,eve2)+matmul(eve2,tau))
     end
     
     function fwdrheo_tiso_Taylor(tau, nlm, gEi,gn) result(eps)
@@ -535,7 +535,7 @@ contains
         real(kind=dp)             :: eps(3,3), cI,cM,cL
 
         if (gn /= 1) error stop 'specfab error: Sachs0 homogenization supports only n_grain = 1'
-        call rheoparams_tiso(gEi,DFLOAT(gn),1, cI,cM,cL)
+        call rheoparams_tiso(gEi,real(gn, kind=dp),1, cI,cM,cL)
         eps = (1 + 2.0d0/15*cM + 2.0d0/3*cL)*tau ! n'=1            
     end
     
@@ -549,7 +549,7 @@ contains
         real(kind=dp)             :: eps(3,3), cI,cM,cL
 
         if (gn /= 1) error stop 'specfab error: Taylor0 homogenization supports only n_grain = 1'
-        call rheoparams_tiso(gEi,DFLOAT(gn),-1, cI,cM,cL)
+        call rheoparams_tiso(gEi,real(gn, kind=dp),-1, cI,cM,cL)
         eps = tau/(1 + 2.0d0/15*cM + 2.0d0/3*cL) ! Analytical inverse when isotropic
     end
 

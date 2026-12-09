@@ -231,7 +231,7 @@ for deformationType in deformationTypes:
 
                 print('*** Plotting DDM V_i')
                 mpi = np.array([bi[nn].T,ni[nn].T,vi[nn].T])
-                vi_DDM_1d = waveprop.Vi_elastic_ortho__discrete(mpi, alpha,lame_grain,rho, mcolat.flatten(),mlon.flatten())
+                vi_DDM_1d = waveprop.Vi_elastic_ortho_discrete(mpi, alpha,lame_grain,rho, mcolat.flatten(),mlon.flatten())
                 vS1_DDM, vS2_DDM, vP_DDM = vi_DDM_1d[0,:].reshape(shape0), vi_DDM_1d[1,:].reshape(shape0), vi_DDM_1d[2,:].reshape(shape0)
                 plot_vi_eval(blm_, vP_DDM, vS1_DDM, vS2_DDM, mlon, mlat, nn, 'DDM-%s-vi'%(deformationType))              
                            

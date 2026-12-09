@@ -905,7 +905,7 @@ class System:
             
             
     def calculate_GammaStar(self,f, zeta_sys):
-        """
+        r"""
         Calculate the whole system's transfer matrix.
         
         Parameters

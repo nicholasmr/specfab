@@ -261,6 +261,7 @@ class StateSpace():
     
         kw = dict(aspect='auto', origin='lower', zorder=1, extent=[np.amin(self.xlims), np.amax(self.xlims), np.amin(self.ylims), np.amax(self.ylims)])
         im = ax.imshow(self.MASK, **kw, **kwargs)
+        return im
         
 
     def plot_trajectory(self, ax, nlm, lw=2, color='#99000d', colorfill='#fb9a99', zorder=20):
@@ -409,7 +410,7 @@ class StateSpace():
 
 def Gamma0_exp(ugrad, T, A, Q):
     """
-    DDRX rate factor as temperature-activation function (Lilien et al., 2023)
+    DDRX rate factor as temperature-activation function
     """
     R = 8.314 # gas constant (J/mol*K)
     D = (ugrad + ugrad.T)/2
@@ -418,18 +419,10 @@ def Gamma0_exp(ugrad, T, A, Q):
     return Gamma0
     
 def Gamma0_Lilien23_lab(ugrad, T, T0=273.15):
-    """
-    DDRX rate factor from lab experiments (Lilien et al., 2023)
-    """
-    A = 1.91e7
-    Q = 3.36e4
-    return Gamma0_exp(ugrad, T+T0, A, Q)
+    # DDRX rate factor from lab experiments (Lilien et al., 2023)
+    return Gamma0_exp(ugrad, T+T0, *parameters['ice']['DDRX']['L23_lab'])
 
 def Gamma0_Lilien23_EDC(ugrad, T, T0=273.15):
-    """
-    DDRX rate factor from EDC ice-core calibration (Lilien et al., 2023)
-    """
-    A = 4.3e7
-    Q = 3.36e4
-    return Gamma0_exp(ugrad, T+T0, A, Q)
+    # DDRX rate factor from EDC ice-core calibration (Lilien et al., 2023)
+    return Gamma0_exp(ugrad, T+T0, *parameters['ice']['DDRX']['L23_EDC'])
 
