@@ -572,7 +572,7 @@ contains
         if (gn /= 1) error stop 'specfab error: Sachs homogenization of orthotropic rheology supports only n_grain = 1'
 
         ! Tensorial coefficients
-        call fwdrheoparams_ortho(gEi,DFLOAT(gn), ci)
+        call fwdrheoparams_ortho(gEi,real(gn, kind=dp), ci)
         
         ! Tensors
         do ii=1,3

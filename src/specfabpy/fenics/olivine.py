@@ -5,7 +5,7 @@ import numpy as np
 import matplotlib.tri as tri
 from dolfin import *
 
-from .. import state, elastic, waveprop
+from .. import utils, state, elastic, waveprop
 from .. import parameters as sfparams
 from .CPO import CPO as fenics_CPO
 from .FSE import FSE as fenics_FSE
@@ -31,7 +31,7 @@ class OlivineFabric():
             raise ValueError('Fabric type "%s" not among supported types "A", "B", "C"'%(fabrictype))
 
         for key in ['SDM_n', 'SDM_b']:
-            SDM = fenics_CPO(self.mesh, self.boundaries, **kwargs)
+            SDM = fenics_CPO(self.mesh, self.boundaries, *args, **kwargs)
             SDM.initialize(sr=None) # isotropic
             SDM.set_BCs([], [], []) # no BCs
             setattr(self, key, SDM)
@@ -126,10 +126,10 @@ class OlivineFabric():
         else:
             raise ValueError('Ice.Ei(): model "%s" not supported'%(model))
 
-        Ei = [Function(self.R) for _ in range(6)]
+        Ei = [Function(self.SDM_n.R) for _ in range(6)]
         for kk in range(6): Ei[kk].vector()[:] = np.ascontiguousarray(Ei_np[:,kk]) # dolfin ignores strides of non-contiguous arrays
-        if   elebased: return [self.to_elebased(Ei[ii]) for ii in range(6)]
-        elif to_numpy: return [self.to_numpy(Ei[ii])    for ii in range(6)]
+        if   elebased: return [self.SDM_n.to_elebased(Ei[ii]) for ii in range(6)]
+        elif to_numpy: return [self.SDM_n.to_numpy(Ei[ii])    for ii in range(6)]
         else:          return Ei
         
             

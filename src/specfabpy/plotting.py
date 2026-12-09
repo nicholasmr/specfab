@@ -65,7 +65,7 @@ fontsize_default = 12
 kwargs_gl_default = {'ylocs':np.arange(-90,90+30,30), 'xlocs':np.arange(0,360+45,45), 'linewidth':0.5, 'color':'black', 'alpha':0.25, 'linestyle':'-'}
 kwargs_cb_default = {}
 
-isodist = sfconst.snorm # local copy for plotODF
+isodist = 1/(4*np.pi)
 
 ### Routines
 

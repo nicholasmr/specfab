@@ -105,8 +105,8 @@ ax.text(16, Ei[0]+0.125, r'$E_{11}$', **kwargs)
 
 cpurp  = '#6a3d9a'
 cgreen = 'tab:green'
-ax.plot(np.NaN, np.NaN, '-', color='none', label='')
-ax.plot(np.NaN, np.NaN, '-', color='none', label='')
+ax.plot(np.nan, np.nan, '-', color='none', label='')
+ax.plot(np.nan, np.nan, '-', color='none', label='')
 ax.plot(X, E_CAFFE, '-',  lw=lw, color=cpurp, label=r"$\dot{\epsilon}_{xy}$ Glen w/ CAFFE")
 ax.plot([0,1], [-10]*2, '', color='none', label=r" ") # dummy to adjust legend entries
 ax.plot(X, E_EIE, '-',  lw=lw, color=cgreen, label=r"$\dot{\epsilon}_{xy}$ Glen w/ EIE")

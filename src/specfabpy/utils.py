@@ -420,9 +420,9 @@ def Gamma0_exp(ugrad, T, A, Q):
     
 def Gamma0_Lilien23_lab(ugrad, T, T0=273.15):
     # DDRX rate factor from lab experiments (Lilien et al., 2023)
-    return Gamma0_exp(ugrad, T+T0, *parameters['ice']['DDRX']['L23_lab'])
+    return Gamma0_exp(ugrad, T+T0, *parameters.ice['DDRX']['L23_lab'])
 
 def Gamma0_Lilien23_EDC(ugrad, T, T0=273.15):
     # DDRX rate factor from EDC ice-core calibration (Lilien et al., 2023)
-    return Gamma0_exp(ugrad, T+T0, *parameters['ice']['DDRX']['L23_EDC'])
+    return Gamma0_exp(ugrad, T+T0, *parameters.ice['DDRX']['L23_EDC'])
 

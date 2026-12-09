@@ -13,8 +13,8 @@ from .. import parameters as sfparams, utils, viscoplastic, elastic
 
 class IceFabric(CPO):
 
-    AQ_DDRX__L23_EDC = parameters['ice']['DDRX']['L23_EDC'] # EDC calibration by Lilien et al., 2023, p7
-    AQ_DDRX__L23_lab = parameters['ice']['DDRX']['L23_lab'] # Lab calibration by Lilien et al., 2023, p7
+    AQ_DDRX__L23_EDC = sfparams.ice['DDRX']['L23_EDC'] # EDC calibration by Lilien et al., 2023, p7
+    AQ_DDRX__L23_lab = sfparams.ice['DDRX']['L23_lab'] # Lab calibration by Lilien et al., 2023, p7
 
 
     def __init__(self, mesh, boundaries, *args, **kwargs):

@@ -73,10 +73,10 @@ states = dict(
     girdlexz = {'a2':np.diag([0.2, 0.4, 0.4]), 'ei':(None,'xi','mi','mialt')}, 
 )
 
-for name, state in states.items():
-    for ei in state['ei']:
+for name, s in states.items():
+    for ei in s['ei']:
         for c in ('black', sfplt.c_dred):
             if ei is None and c != 'black': continue
-            plot_nlm(state['a2'], name, ei=ei, micolor=c)
-            plot_nlm(state['a2'], name, ei=ei, micolor=c, title=None)
+            plot_nlm(s['a2'], name, ei=ei, micolor=c)
+            plot_nlm(s['a2'], name, ei=ei, micolor=c, title=None)
      

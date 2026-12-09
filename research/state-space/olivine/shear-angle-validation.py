@@ -139,8 +139,8 @@ for key in Skemer_data.keys():
     facecolors = 'none' if (key in exprdeform) else c
     ax_phi.scatter(strain, angle, s=6**2, edgecolors=c, facecolors=facecolors, marker=Skemer_data[key][1], label=Skemer_data[key][0], clip_on=1)
 
-ax_phi.plot(np.NaN, np.NaN, '-', color='none', label=' ')
-ax_phi.plot(np.NaN, np.NaN, '-', color='none', label=' ')
+ax_phi.plot(np.nan, np.nan, '-', color='none', label=' ')
+ax_phi.plot(np.nan, np.nan, '-', color='none', label=' ')
 
 ### FSE model
 

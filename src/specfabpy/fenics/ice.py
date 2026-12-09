@@ -9,8 +9,8 @@ from .rheology import Orthotropic, Isotropic
 
 class IceFabric(CPO):
 
-    AQ_DDRX__L23_EDC = parameters['ice']['DDRX']['L23_EDC'] # EDC calibration by Lilien et al., 2023, p7
-    AQ_DDRX__L23_lab = parameters['ice']['DDRX']['L23_lab'] # Lab calibration by Lilien et al., 2023, p7
+    AQ_DDRX__L23_EDC = sfparams.ice['DDRX']['L23_EDC'] # EDC calibration by Lilien et al., 2023, p7
+    AQ_DDRX__L23_lab = sfparams.ice['DDRX']['L23_lab'] # Lab calibration by Lilien et al., 2023, p7
     
     
     def __init__(self, mesh, boundaries, *args, **kwargs): 
@@ -46,7 +46,7 @@ class IceFabric(CPO):
             Ei_np[Ei_np < 0] = 1e-2 
         
         elif model == 'DECAF':
-            Ei_np = viscoplastic.Ei_DECAF_arr(self.nlm_np, *ei, self.Emin_DECAF, self.Emax_DECAF, self.gn_CAFFE) # [node, Voigt index 1--6]
+            Ei_np = viscoplastic.Ei_DECAF_arr(self.nlm_np, *ei, self.Emin_DECAF, self.Emax_DECAF, self.gn_DECAF) # [node, Voigt index 1--6]
 
         else:
             raise ValueError('Ice.Ei(): model "%s" not supported'%(model))

@@ -83,7 +83,7 @@ def plot_temperature_relation(expr):
     for pp, ax in enumerate(axlist):
         ax.fill_between(T_range, varvec(g,pp)[:,0], varvec(g,pp)[:,1], **kwargsfill)
         p1 = ax.plot(T_range, nomvec(g,pp), **kwargs)
-        p2 = ax.fill(np.NaN, np.NaN, **kwargsfill)
+        p2 = ax.fill(np.nan, np.nan, **kwargsfill)
         if pp == 3:
             hlist.append((p2[0], p1[0]))
             hlabels.append(Cij_exprname[expr])
@@ -189,7 +189,6 @@ if 0:
     vP_est = PSmap( 1/15*lam*(8+3*Egam+4*Elam) + 2/15*mu*(8+3*Egam+4*Emu) )
 
     # Calculated phase velocities for isotropic fabric (using specfab)
-    from specfabpy import specfabpy as sf 
     lm, nlm_len = state.get_lm(4) # L=4 suffices for this purpose
     nlm = np.zeros(nlm_len)
     nlm[0] = 1/np.sqrt(4*np.pi)
