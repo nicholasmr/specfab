@@ -52,7 +52,8 @@ all: specfabpy
 
 # Linux and Mac
 install: specfabpy
-	python3 setup.py install --user
+	#python3 setup.py install --user # old
+	python3 -m pip install --user .
 	# alternative on mac, run: pip3 install .
 
 devinstall: specfabpy

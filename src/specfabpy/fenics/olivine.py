@@ -112,7 +112,8 @@ class OlivineFabric():
     
         ### Bulk enhancement factors wrt axes ei=(e1,e2,e3)
         
-        nlm_np, mi_np, numdofs = (self.SDM_n.nlm0_np, self.SDM_n.mi0_np, self.SDM_n.numdofs0) if elebased else (self.SDM_n.nlm_np, self.SDM_n.mi_np, self.SDM_n.numdofs)
+        if elebased: nlm_np, blm_np, mi_np, numdofs = self.SDM_n.nlm0_np, self.SDM_b.nlm0_np, self.SDM_n.mi0_np, self.SDM_n.numdofs0
+        else:        nlm_np, blm_np, mi_np, numdofs = self.SDM_n.nlm_np,  self.SDM_b.nlm_np,  self.SDM_n.mi_np,  self.SDM_n.numdofs
 
         if   len(ei) == 0:          ei = mi_np.swapaxes(0,1) # use CPO eigenframe (mi[node,i,xyz]) so that Ei are eigenenhancements
         elif len(ei[0].shape) == 1: ei = utils.ei_tile(ei, numdofs) # ei[i][node,xyz] = (e1[node,xyz], e2, e3)
@@ -120,7 +121,7 @@ class OlivineFabric():
         if model == 'LTS':
             if self.gn != 1: raise ValueError('Ice.Ei(): only gn = 1 (linear viscous grains) is supported')
             if not(0 <= self.alpha <= 1): raise ValueError('Ice.Ei(): alpha should be between 0 and 1')
-            Ei_np = viscoplastic.Ei_ortho_arr(self.SDM_b.nlm_np, self.SDM_n.nlm_np, 0*self.SDM_n.nlm_np, *ei, self.gEi, self.alpha, self.gn).T # -> [Voigt index i, node]
+            Ei_np = viscoplastic.Ei_ortho_arr(blm_np, nlm_np, 0*nlm_np, *ei, self.gEi, self.alpha, self.gn).T # -> [Voigt index i, node]
             Ei_np[Ei_np < 0] = 1e-2 # fix if needed (typically due to truncation error)
         else:
             raise ValueError('Ice.Ei(): model "%s" not supported'%(model))
