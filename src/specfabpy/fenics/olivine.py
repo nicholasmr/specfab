@@ -112,25 +112,21 @@ class OlivineFabric():
     
         ### Bulk enhancement factors wrt axes ei=(e1,e2,e3)
         
-        if   len(ei) == 0:          ei = self.SDM_n.mi_np.swapaxes(0,1) # use CPO eigenframe (mi[node,i,xyz]) so that Ei are eigenenhancements
-        elif len(ei[0].shape) == 1: ei = utils.ei_tile(ei, self.SDM_n.numdofs) # ei[i][node,xyz] = (e1[node,xyz], e2, e3)
+        nlm_np, mi_np, numdofs = (self.SDM_n.nlm0_np, self.SDM_n.mi0_np, self.SDM_n.numdofs0) if elebased else (self.SDM_n.nlm_np, self.SDM_n.mi_np, self.SDM_n.numdofs)
+
+        if   len(ei) == 0:          ei = mi_np.swapaxes(0,1) # use CPO eigenframe (mi[node,i,xyz]) so that Ei are eigenenhancements
+        elif len(ei[0].shape) == 1: ei = utils.ei_tile(ei, numdofs) # ei[i][node,xyz] = (e1[node,xyz], e2, e3)
 
         if model == 'LTS':
             if self.gn != 1: raise ValueError('Ice.Ei(): only gn = 1 (linear viscous grains) is supported')
             if not(0 <= self.alpha <= 1): raise ValueError('Ice.Ei(): alpha should be between 0 and 1')
-            Ei_np = viscoplastic.Ei_ortho_arr(self.SDM_b.nlm_np, self.SDM_n.nlm_np, 0*self.SDM_n.nlm_np, *ei, self.gEi, self.alpha, self.gn) # [node, Voigt index 1--6]
-            # Set erroneously negative E_ij to a very small value (flow inhibiting), since can be slightly 
-            # negative when it should be very small but positive if truncation L is not large enough in transient CPO modelling
-            Ei_np[Ei_np < 0] = 1e-2 
-
+            Ei_np = viscoplastic.Ei_ortho_arr(self.SDM_b.nlm_np, self.SDM_n.nlm_np, 0*self.SDM_n.nlm_np, *ei, self.gEi, self.alpha, self.gn).T # -> [Voigt index i, node]
+            Ei_np[Ei_np < 0] = 1e-2 # fix if needed (typically due to truncation error)
         else:
             raise ValueError('Ice.Ei(): model "%s" not supported'%(model))
 
-        Ei = [Function(self.SDM_n.R) for _ in range(6)]
-        for kk in range(6): Ei[kk].vector()[:] = np.ascontiguousarray(Ei_np[:,kk]) # dolfin ignores strides of non-contiguous arrays
-        if   elebased: return [self.SDM_n.to_elebased(Ei[ii]) for ii in range(6)]
-        elif to_numpy: return [self.SDM_n.to_numpy(Ei[ii])    for ii in range(6)]
-        else:          return Ei
+        Ei = [self.SDM_n.np_to_elebased(Ei_np[kk]) for kk in range(6)] if elebased else [self.SDM_n.np_to_nodalbased(Ei_np[kk]) for kk in range(6)]
+        return [self.SDM_n.to_numpy(Ei[kk]) for kk in range(6)] if to_numpy else Ei
         
             
     def Vi_elastic(self, *p, theta,phi, alpha=1):

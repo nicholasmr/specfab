@@ -143,21 +143,34 @@ def mat2d(D3, modelplane):
         
     return D2
         
-def mat3d_arr(D2, modelplane, reshape=False):
+def mat3d_arr(D2, modelplane):
 
     """
-    Overloaded version of mat3d() that can take arrays of D2
+    Array version of mat3d() that takes *arrays* of D2
     """   
-     
+
     # 2D to 3D strain-rate/stress tensor assuming (i) tr=0 and (ii) out-of-modelplane shear components vanish
-    if len(D2.shape) == 1: D2 = np.array(D2, ndmin=2) # generalize so that this routine works for arrays of matrices, too
-    D3 = np.array([ mat3d(D2[nn], modelplane, reshape=reshape) for nn in range(D2.shape[0]) ])
+    if modelplane not in ('xy','xz','yz'): raise ValueError('invalid modelplane "%s"'%(modelplane))
+    D2 = np.reshape(D2, (-1,2,2)) # [N,2,2], whether passed flattened ([N,4] or [4]) or not ([N,2,2] or [2,2])
+    I  = dict(xy=(0,1), xz=(0,2), yz=(1,2))[modelplane] # R^3 indices of model-plane axes
+    k  = 3 - sum(I) # R^3 index of out-of-plane axis
+    D3 = np.zeros((D2.shape[0],3,3), dtype=D2.dtype)
+    D3[:, [[I[0]],[I[1]]], I] = D2
+    D3[:, k, k] = -(D2[:,0,0] + D2[:,1,1])
     return D3[0] if D3.shape[0]==1 else D3
+
+    ### OLD VERSION
+    ## 2D to 3D strain-rate/stress tensor assuming (i) tr=0 and (ii) out-of-modelplane shear components vanish
+    #if len(D2.shape) == 1: D2 = np.array(D2, ndmin=2) # generalize so that this routine works for arrays of matrices, too
+    #D3 = np.array([ mat3d(D2[nn], modelplane, reshape=reshape) for nn in range(D2.shape[0]) ])
+    #return D3[0] if D3.shape[0]==1 else D3
         
 def mat3d(D2, modelplane, reshape=False): 
 
     """
     R^3 strain-rate tensor from model-plane strain-rate tensor
+    
+    Written so that it also works for D2 in UFL
     """
 
     if reshape: D2 = np.reshape(D2,(2,2)) # reshape if vectorized

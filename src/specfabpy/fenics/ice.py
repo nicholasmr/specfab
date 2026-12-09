@@ -58,7 +58,7 @@ class IceFabric(CPO):
         ### CAFFE model
 
         G, T = (self.G0, self.T0) if elebased else (self.G, self.T)
-        if D is None: D3_np = self.mat3d(project(sym(grad(u)), G, **self.kw_project).vector()[:], elebased=elebased)
+        if D is None: D3_np = self.mat3d(project(sym(grad(u)), G, **self.kw_project).vector()[:])
         else:         D3_np = project(D, T).vector().get_local().reshape((-1, 3, 3))
         nlm_np = self.nlm0_np if elebased else self.nlm_np
         

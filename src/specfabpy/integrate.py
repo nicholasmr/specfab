@@ -55,9 +55,9 @@ def lagrangianparcel(DK, strain_target, L, Nt=100, dt=None, nlm0=None, verbose=T
     if orireg_nu0 is None: M_REG = nu_mul * dynamics.M_REG(nlm_dummy, D) # use (scaled) version of per-L optimized regularization
     else:                  M_REG = dynamics.M_REG0(nlm_dummy, D, orireg_nu0, orireg_expo0) # use custom regularization with user defined "nu" and "expo"
     
-    M_CDRX    = dynamics.M_CDRX(nlm_dummy)             if ( Lambda0 is not None) else M_zero
-    M_LROT    = dynamics.M_LROT(nlm_dummy, D, W, iota) if (    iota is not None) else M_zero
-    M_DDRX_GF = dynamics.M_DDRX_GF(nlm_dummy, S)       if (GammaGF0 is not None) else M_zero # DDRX, grad flow (linear) version
+    M_CDRX   = dynamics.M_CDRX(nlm_dummy)             if ( Lambda0 is not None) else M_zero
+    M_LROT   = dynamics.M_LROT(nlm_dummy, D, W, iota) if (    iota is not None) else M_zero
+    M_DDRXGF = dynamics.M_DDRXGF(nlm_dummy, S)        if (GammaGF0 is not None) else M_zero # DDRX, grad flow version
     
     ### Process rate factors 
     
@@ -70,7 +70,7 @@ def lagrangianparcel(DK, strain_target, L, Nt=100, dt=None, nlm0=None, verbose=T
     def ODE(t, nlm):
         M = M_LROT + M_REG
         if  Lambda0_ is not None: M += Lambda0_*M_CDRX
-        if GammaGF0_ is not None: M += GammaGF0_*M_DDRX_GF
+        if GammaGF0_ is not None: M += GammaGF0_*M_DDRXGF
         if   Gamma0_ is not None: M += Gamma0_*dynamics.M_DDRX(nlm, S)
         return np.matmul(M, nlm)
 

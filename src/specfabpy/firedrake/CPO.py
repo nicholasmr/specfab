@@ -22,6 +22,7 @@ boundaries      : tuple of mesh boundary ids (subdomain ids are intrinsic to fir
 kw_project      : passed to firedrake's project(), e.g. dict(solver_parameters={'ksp_type':'cg', 'pc_type':'hypre'})
 lin_sp, nlin_sp : PETSc solver parameters for the linear (transient/steady LROT) and nonlinear (steady DDRX) problems
 Mk_*            : dynamical matrices are stored as one tensor-valued function per k (rr, ri, ir, ii) rather than as a list of matrix rows
+get_s_comp(V)   : returns (sr, si) as numpy arrays [node,coef] on V (self.V or self.V0) rather than lists of scalar functions
 """
 
 #import code # code.interact(local=locals())
@@ -30,7 +31,7 @@ import numpy as np
 from firedrake import *
 from firedrake.exceptions import ConvergenceError
 import matplotlib.tri as tri
-from .. import constants, state, reducedrep
+from .. import constants, state, utils, reducedrep
 
 class CPO():
 
@@ -61,6 +62,8 @@ class CPO():
 
         self.rnlm_iso  = [constants.snorm] + [0]*(self.rnlm_len-1) # normalized isotropic state
         self.rnlm_zero = [0]*(self.rnlm_len)
+
+        self.update_aux_elebased = True
 
         ### Regularization: real space (R^3)
         # specfab does not use any sophisticated stabilization at this point, but relies a poor-man's (isotropic) laplacian term that simply spatially smooths the solution
@@ -118,21 +121,20 @@ class CPO():
         self.Mk_CDRX     = [Function(self.M) for kk in self.krng]
         self.Mk_REG      = [Function(self.M) for kk in self.krng]
 
-        # Nodal eigenframe (updated in place by update_aux())
-        self.lami = [Function(self.R) for _ in range(3)]
-        self.mi   = [Function(self.U) for _ in range(3)]
-
         ### Function spaces: derived material quantities (*0)
 
         ele0 = ('DG',0) # DG0 is a tested safe element type for prescribing material properties in transient problems
 
         # state space
         self.R0 = FunctionSpace(self.mesh, *ele0)
+        self.V0 = VectorFunctionSpace(self.mesh, *ele0, dim=self.rnlm_len)
         self.numdofs0 = self.R0.dof_dset.size
         self.dofs0 = np.arange(self.numdofs0)
 
         # vectors and tensors
         self.U0 = VectorFunctionSpace(self.mesh, *ele0, dim=3) # for vectors
+        self.G0 = TensorFunctionSpace(self.mesh, *ele0, shape=(2,2))
+        self.T0 = TensorFunctionSpace(self.mesh, *ele0, shape=(3,3))
 
         ### Solver config
 
@@ -369,42 +371,74 @@ class CPO():
     HELPERS
     """
 
+
     def update_aux(self):
 
-        ### Update nodal (numpy) state vectors and CPO eigenframe, needed by derived quantities that call specfab per node (Ei, pfJ, etc.)
+        ### Update nodal (numpy) state vectors and CPO eigenframe, needed by derived quantities
 
-        if self.ISREAL: self.rnlm_np = self.s.dat.data_ro + 0j # (sr, 0)
-        else:           self.rnlm_np = self.s.subfunctions[0].dat.data_ro + 1j*self.s.subfunctions[1].dat.data_ro # (sr, si)
-
-        self.rnlm_np = np.array(self.rnlm_np, ndmin=2).reshape((self.numdofs, self.rnlm_len)) # [node,coef]
+        # State
+        sr_V, si_V = self.get_s_comp(self.V)
+        self.rnlm_np = sr_V + 1j*si_V # [node,coef]
         self.nlm_np = reducedrep.rnlm_to_nlm_arr(self.rnlm_np, self.nlm_len)
         self.mi_np, self.lami_np = state.nlm_to_eig_arr(self.nlm_np, self.modelplane) # [node,i,xyz], [node,i]
 
-        for ii in range(3):
-            self.lami[ii].dat.data[:] = self.lami_np[:,ii]
-            self.mi[ii].dat.data[:]   = self.mi_np[:,ii,:] # [node,xyz] components of mi
+        self.lami = [self.np_to_nodalbased(self.lami_np[:,ii])  for ii in range(3)]
+        self.mi   = [self.np_to_nodalbased(self.mi_np[:,ii,:]) for ii in range(3)] # (m1,m2,m3) on CG1
+
+        # nlm of elementwise (DG0) averaged state, order [element,coef] (xz model plane)
+        if self.update_aux_elebased:
+            sr_V0, si_V0 = self.get_s_comp(self.V0)
+            nlm0 = reducedrep.rnlm_to_nlm_arr(sr_V0 + 1j*si_V0, self.nlm_len)
+            mi0, lami0 = state.nlm_to_eig_arr(nlm0, self.modelplane) # [element,i,xyz], [element,i]
+            self.nlm0_np = nlm0
+            self.mi0_np  = mi0
+            self.lami0 = [self.np_to_elebased(lami0[:,ii])  for ii in range(3)]
+            self.mi0   = [self.np_to_elebased(mi0[:,ii,:]) for ii in range(3)] # (m1,m2,m3) on DG0
 
 
-    def mat3d(self, D2):
-        # Vectorized version of utils.mat3d(): model-plane tensors D2[node,2,2] -> D3[node,3,3] assuming (i) tr=0 and (ii) out-of-modelplane shear components vanish
-        D2 = np.reshape(D2, (-1,2,2))
-        I  = dict(xy=(0,1), xz=(0,2), yz=(1,2))[self.modelplane] # R^3 indices of model-plane axes
-        k  = 3 - sum(I) # R^3 index of out-of-plane axis
-        D3 = np.zeros((D2.shape[0],3,3))
-        D3[:, [[I[0]],[I[1]]], I] = D2
-        D3[:, k, k] = -(D2[:,0,0] + D2[:,1,1])
-        return D3
+    def get_s_comp(self, V):
+        # Real and imag parts of state vector on V (nodal: self.V, elementwise: self.V0) as numpy arrays, order [node,coef]
+        sS = [self.s] if self.ISREAL else self.s.subfunctions # (sr,) or (sr, si)
+        sV = [(s_ if V is self.V else project(s_, V, **self.kw_project)).dat.data_ro.reshape((-1, self.rnlm_len)).copy() for s_ in sS]
+        return (sV[0], np.zeros_like(sV[0])) if self.ISREAL else tuple(sV) # (sr, si)
+
+    def np_to_elebased(self, vals, fs=None):
+        f = Function(fs if fs is not None else (self.R0 if vals.ndim==1 else self.U0))
+        f.dat.data[:] = vals
+        return f
+
+    def np_to_nodalbased(self, vals, fs=None):
+        FS = fs if fs is not None else (self.R if vals.ndim==1 else self.U)
+        return self.np_to_elebased(vals, fs=FS)
 
     def to_numpy(self, field, dim=1):
-        # Nodal (CG1) values; same node ordering as self.coords and self.triang
+        # Nodal (CG1) values; same node ordering as self.coords and self.triang (DG0 fields take the value of one of the adjoining elements, as compute_vertex_values() in FEniCS)
         fs = self.R if dim == 1 else (self.U if dim == 3 else VectorFunctionSpace(self.mesh, 'CG', 1, dim=dim))
         if isinstance(field, Function) and field.function_space().ufl_element() == fs.ufl_element():
             return field.dat.data_ro.copy()
         else:
             return Function(fs).interpolate(field).dat.data_ro.copy()
 
-    def to_elebased(self, field, fs=None):
-        return project(field, self.R0 if fs is None else fs, **self.kw_project)
+    def mat3d(self, D2):
+        # Model-plane tensors D2[node,2,2] -> R^3 tensors D3[node,3,3] (tr=0, no out-of-plane shear); works for nodal and elementwise arrays
+        return utils.mat3d_arr(D2, self.modelplane)
+
+
+    """
+    DERIVED QUANTITIES
+    """
+
+
+    def eigenframe(self, to_numpy=False, elebased=False):
+        # Shorthand for easy getting eigenframe
+        mi, lami = (self.mi0, self.lami0) if elebased else (self.mi, self.lami)
+        return ([self.to_numpy(_, dim=3) for _ in mi], [self.to_numpy(_) for _ in lami]) if to_numpy else (mi, lami)
+
+    def eigenframe_pointwise(self, *p, **kwargs):
+        xf, yf = np.array(p[0], ndmin=1), np.array(p[1], ndmin=1) # (point num, x/y value)
+        nlm = self._nlm_at(list(zip(xf,yf)), **kwargs) # (point num, nlm coefs)
+        mi, lami = state.nlm_to_eig_arr(nlm, self.modelplane)
+        return (mi, lami) if nlm.shape[0] > 1 else (mi[0], lami[0])
 
     def get_nlm(self, *p, xz2xy=False):
         # Extract CPO at point p (i.e., full-form nlm)
@@ -417,40 +451,6 @@ class CPO():
         nlm = reducedrep.rnlm_to_nlm_arr(np.array(rnlm, ndmin=2), self.nlm_len) # [point,coef]
         return np.array([state.rotate_nlm_xz2xy(nlm[pp]) for pp in range(nlm.shape[0])]) if xz2xy else nlm
 
-
-    """
-    DERIVED QUANTITIES
-    """
-
-
-    def eigenframe(self, to_numpy=False, elebased=False):
-
-        if elebased:
-            mi   = [self.to_elebased(self.mi[ii], fs=self.U0) for ii in range(3)]
-            lami = [self.to_elebased(self.lami[ii])           for ii in range(3)]
-            return (mi, lami)
-        else:
-            if to_numpy:
-                mi   = np.array([self.to_numpy(self.mi[ii], dim=3) for ii in range(3)]) # [i,node,xyz]
-                lami = np.array([self.to_numpy(self.lami[ii])      for ii in range(3)]) # [i,node]
-            else:
-                mi, lami = self.mi, self.lami
-            return (mi, lami)
-
-
-    def eigenframe_pointwise(self, *p, **kwargs):
-
-        xf, yf = np.array(p[0], ndmin=1), np.array(p[1], ndmin=1) # (point num, x/y value)
-        nlm = self._nlm_at(list(zip(xf,yf)), **kwargs) # (point num, nlm coefs)
-        mi, lami = state.nlm_to_eig_arr(nlm, self.modelplane)
-        return (mi, lami) if nlm.shape[0] > 1 else (mi[0], lami[0])
-
-
     def pfJ(self, to_numpy=False, *args, **kwargs):
-
-        ### Pole figure J index
-
-        J = Function(self.R)
-        J.dat.data[:] = state.pfJ_arr(self.nlm_np, *args, **kwargs)[:]
+        J = self.np_to_nodalbased(state.pfJ_arr(self.nlm_np, *args, **kwargs))
         return self.to_numpy(J) if to_numpy else J
-

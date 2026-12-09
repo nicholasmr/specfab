@@ -40,7 +40,7 @@ DEBUG__STEADYSTATE = False # Do not solve time-dependent problem but show steady
 iota = +1  # deck-of-cards behaviour for lattice rotation
 Tice = -15 # Ice temperature (deg. C) for DDRX rate factor
 
-ENABLE_DDRX = False
+ENABLE_DDRX = 0 # 1: nlin DDRX, 2: new lin DDRX (experimental)
 
 """
 Setup firedrake fabric class
@@ -77,13 +77,14 @@ dt = 2*dt_CFL # more aggresive time-stepping than CFL
 
 fabric = IceFabric(mesh, boundaries, **kw_num) # initializes as isotropic fabric field
 fabric.set_isotropic_BCs((1,)) # isotropic ice incoming from left-hand boundary, remaining boundaries are free (no fabric fluxes)
-Gamma0 = fabric.Arrhenius(u,Tice +273.15, *fabric.AQ_DDRX__L23_EDC) if ENABLE_DDRX else None
+Gamma0 = fabric.Arrhenius(u,Tice +273.15, *fabric.AQ_DDRX__L23_EDC) if ENABLE_DDRX==1 else None
+GammaGF0 = df.Constant(1e-1) if ENABLE_DDRX==2 else None
 
 """
 Solve for steady state 
 """
 
-fabric.solvesteady(u, tau, iota=iota, Gamma0=Gamma0, LROT_guess=True)
+fabric.solvesteady(u, tau, iota=iota, Gamma0=Gamma0, GammaGF0=GammaGF0, LROT_guess=True)
 pfJ_steady = fabric.pfJ(to_numpy=True)
 
 """
@@ -103,7 +104,7 @@ while nn < Nt:
     
     if not DEBUG__STEADYSTATE:
         print("*** Step %i :: dt=%.2e, t=%.2e" % (nn, dt, t))
-        fabric.evolve(u, tau, dt, iota=iota, Gamma0=Gamma0) # automatically updates derived properties (Eij, pfJ, etc.)
+        fabric.evolve(u, tau, dt, iota=iota, Gamma0=Gamma0, GammaGF0=GammaGF0) # automatically updates derived properties (Eij, pfJ, etc.)
     
     ### Plot results
 
@@ -111,7 +112,7 @@ while nn < Nt:
         
     if nn==1 or nn%1==0:
     
-        fname = 'simpleshear-output/simpleshear-%s-%i.png'%('LROT' if Gamma0 is None else 'DDRX', nn) # %02d
+        fname = 'simpleshear-output/simpleshear-%s-%i.png'%('LROT' if not ENABLE_DDRX else ('DDRX' if ENABLE_DDRX==1 else 'DDRXGF'), nn) # %02d
         print('... plotting model state: %s'%(fname))
 
         ### Setup figure

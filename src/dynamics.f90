@@ -145,9 +145,9 @@ contains
         end do
     end
     
-    function M_DDRX_GF(nlm, tau) result(M)
+    function M_DDRXGF(nlm, tau) result(M)
 
-        ! Gradient flow version of discontinuous DRX operator (EXPERIMENTAL)
+        ! Gradient flow version of discontinuous DRX operator
 
         implicit none
 

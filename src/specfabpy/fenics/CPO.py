@@ -116,6 +116,7 @@ class CPO():
         self.nlm_dummy = np.zeros((self.nlm_len))
         self.Mk_LROT     = [ [Function(self.V) for ii in self.srng] for ii in range(4) ] # index order: k = rr, ri, ir, ii
         self.Mk_DDRX_src = [ [Function(self.V) for ii in self.srng] for ii in range(4) ]
+        self.Mk_DDRXGF   = [ [Function(self.V) for ii in self.srng] for ii in range(4) ]
         self.Mk_CDRX     = [ [Function(self.V) for ii in self.srng] for ii in range(4) ]
         self.Mk_REG      = [ [Function(self.V) for ii in self.srng] for ii in range(4) ]
 
@@ -200,18 +201,18 @@ class CPO():
         self.set_BCs(sr, si, domids, domain=domain)
 
 
-    def evolve(self, u, S, dt, iota=+1, Gamma0=None, Lambda0=None, **kwargs):
+    def evolve(self, u, S, dt, iota=+1, Gamma0=None, GammaGF0=None, Lambda0=None, **kwargs):
 
         ### CPO solver, called to step CPO field forward in time by amount dt
 
         self.s0.assign(self.s) # current state must be set
         s = (self.sr,None) if self.ISREAL else (self.sr,self.si) # (sr, si)
-        F = self.weakform(*s, u,S, dt, iota,Gamma0,Lambda0, **kwargs)
+        F = self.weakform(*s, u,S, dt, iota,Gamma0,GammaGF0,Lambda0, **kwargs)
         solve(lhs(F)==rhs(F), self.s, self.bcs, solver_parameters={'linear_solver':self.linear_solver})
         if dt is not None: self.update_aux() # if dt==None evolve() was called by solvesteady() and we let it update the numpy nodal states instead
 
 
-    def solvesteady(self, u, S, iota=+1, Gamma0=None, Lambda0=None, LROT_guess=False, pcont=3, realreg_nu_mul=1, **kwargs):
+    def solvesteady(self, u, S, iota=+1, Gamma0=None, GammaGF0=None, Lambda0=None, LROT_guess=False, pcont=3, realreg_nu_mul=1, **kwargs):
 
         ### Staedy state CPO solver (d/dt = 0)
    
@@ -222,7 +223,7 @@ class CPO():
         
             print('*** Solving linear problem %s'%('(for initial guess)' if (LROT_guess and (Gamma0 is not None)) else ''))
             
-            self.evolve(u,S, dt, iota=iota, Gamma0=None, Lambda0=Lambda0, **kwargs) # solution stored in self.s 
+            self.evolve(u,S, dt, iota=iota, Gamma0=None, GammaGF0=GammaGF0, Lambda0=Lambda0, **kwargs) # solution stored in self.s 
             
         if not isLIN:
 
@@ -248,7 +249,7 @@ class CPO():
                 self.nlin_sp['snes_solver']['relative_tolerance'] = rtol
                 print('::: cont. param. = %i%% w/ tol = %.1e'%(p*100,rtol))
                 s = (self.s, None) if self.ISREAL else (self.s.sub(0), self.s.sub(1)) # real and imag parts of "s" (sr, si)
-                F = self.weakform(*s, u,S, dt, iota, pk*Gamma0, Lambda0, **kwargs)
+                F = self.weakform(*s, u,S, dt, iota, pk*Gamma0, GammaGF0, Lambda0, **kwargs)
                 problem = NonlinearVariationalProblem(F, self.s, self.bcs, derivative(F, self.s))
                 solver  = NonlinearVariationalSolver(problem)
                 solver.parameters.update(self.nlin_sp)
@@ -267,15 +268,16 @@ class CPO():
         self.update_aux() 
         
 
-    def weakform(self, sr,si, u,S, dt, iota,Gamma0,Lambda0, ADVEC=True, D=None,W=None):
+    def weakform(self, sr,si, u,S, dt, iota,Gamma0,GammaGF0,Lambda0, ADVEC=True, D=None,W=None):
         
         ### Get UFL weak form
                
-        ENABLE_LROT = iota is not None
-        ENABLE_DDRX = (Gamma0 is not None) and (S is not None)
-        ENABLE_CDRX = Lambda0 is not None
-        ENABLE_REG  = True
-        STEADY      = (dt is None)
+        ENABLE_LROT   = iota is not None
+        ENABLE_DDRX   = (Gamma0 is not None) and (S is not None)
+        ENABLE_DDRXGF = (GammaGF0 is not None) and (S is not None) # gradient flow (GF) version of DDRX
+        ENABLE_CDRX   = Lambda0 is not None
+        ENABLE_REG    = True
+        STEADY        = (dt is None)
         
         ### Determine nodal strain-rate, spin and stress tensors
         
@@ -296,19 +298,21 @@ class CPO():
         # Get the four (kk=1,2,3,4) real-value-decomposed, reduced-form CPO operators (M) at each node (index nn) as np arrays
         # Index order: Mk_*[kk,nn,i,j], where i,j dimensions are rnlm_len long
         lens = (self.nlm_len, self.rnlm_len)
-        Mk_LROT     = reducedrep.Mk_LROT_arr(D3,W3,iota, *lens)
-        Mk_DDRX_src = reducedrep.Mk_DDRX_src_arr(S3, *lens)
-        Mk_CDRX     = reducedrep.Mk_CDRX_arr(self.numdofs, *lens)
-        Mk_REG      = self.orireg_nu_mul*reducedrep.Mk_REG_arr(D3, *lens) if self.orireg_alt is None else reducedrep.Mk_REG0_arr(D3, *self.orireg_alt, *lens)
+        if ENABLE_LROT:   Mk_LROT     = reducedrep.Mk_LROT_arr(D3,W3,iota, *lens)
+        if ENABLE_DDRX:   Mk_DDRX_src = reducedrep.Mk_DDRX_src_arr(S3, *lens)
+        if ENABLE_DDRXGF: Mk_DDRXGF   = reducedrep.Mk_DDRXGF_arr(S3, *lens)
+        if ENABLE_CDRX:   Mk_CDRX     = reducedrep.Mk_CDRX_arr(self.numdofs, *lens)
+        if ENABLE_REG:    Mk_REG      = self.orireg_nu_mul*reducedrep.Mk_REG_arr(D3, *lens) if self.orireg_alt is None else reducedrep.Mk_REG0_arr(D3, *self.orireg_alt, *lens)
         
-        # Populate entries of UFL matrices 
+        # Populate entries of UFL matrices
         krng = range(1) if self.ISREAL else range(4) # ordering: rr, ri, ir, ii 
         for kk in krng: 
             for ii in self.srng:
-                if ENABLE_LROT: self.Mk_LROT[kk][ii].vector()[:]     = Mk_LROT[kk,:,ii,:].flatten()
-                if ENABLE_DDRX: self.Mk_DDRX_src[kk][ii].vector()[:] = Mk_DDRX_src[kk,:,ii,:].flatten()
-                if ENABLE_CDRX: self.Mk_CDRX[kk][ii].vector()[:]     = Mk_CDRX[kk,:,ii,:].flatten()
-                if ENABLE_REG:  self.Mk_REG[kk][ii].vector()[:]      = Mk_REG[kk,:,ii,:].flatten()
+                if ENABLE_LROT:   self.Mk_LROT[kk][ii].vector()[:]     = Mk_LROT[kk,:,ii,:].flatten()
+                if ENABLE_DDRX:   self.Mk_DDRX_src[kk][ii].vector()[:] = Mk_DDRX_src[kk,:,ii,:].flatten()
+                if ENABLE_DDRXGF: self.Mk_DDRXGF[kk][ii].vector()[:]   = Mk_DDRXGF[kk,:,ii,:].flatten()
+                if ENABLE_CDRX:   self.Mk_CDRX[kk][ii].vector()[:]     = Mk_CDRX[kk,:,ii,:].flatten()
+                if ENABLE_REG:    self.Mk_REG[kk][ii].vector()[:]      = Mk_REG[kk,:,ii,:].flatten()
 
         ### Construct weak form
         
@@ -322,9 +326,10 @@ class CPO():
      
             s, w = split(sr), self.wr_sub 
             rate = [0]*self.nlm_len
-            if ENABLE_LROT: rate = [rate[ii] + dot(self.Mk_LROT[0][ii], sr) for ii in self.srng]
-            if ENABLE_CDRX: rate = [rate[ii] + Lambda0*dot(self.Mk_CDRX[0][ii], sr) for ii in self.srng]
-            if ENABLE_REG:  rate = [rate[ii] + dot(self.Mk_REG[0][ii], sr) for ii in self.srng]
+            if ENABLE_LROT:   rate = [rate[ii] + dot(self.Mk_LROT[0][ii], sr) for ii in self.srng]
+            if ENABLE_CDRX:   rate = [rate[ii] + Lambda0*dot(self.Mk_CDRX[0][ii], sr) for ii in self.srng]
+            if ENABLE_DDRXGF: rate = [rate[ii] + GammaGF0*dot(self.Mk_DDRXGF[0][ii], sr) for ii in self.srng]
+            if ENABLE_REG:    rate = [rate[ii] + dot(self.Mk_REG[0][ii], sr) for ii in self.srng]
             if ENABLE_DDRX:
                 snl  = sr if dt is None else self.s0 # state entering <D>: unknown (nonlinear) or previous (linearized)
                 Davg = Constant(1/self.rnlm_iso[0]) * dot(self.Mk_DDRX_src[0][0], snl) # <D> (Rathmann et al., 2025)
@@ -363,7 +368,7 @@ class CPO():
         else:
             raise ValueError('CPO.weakform(): modelplane != xz currently unsupported due to code restructuring')
                         
-#            ### OLD VERSION - TO BE UPDATED 
+#            ### OLD VERSION -- TO BE UPDATED FOR NEW API AT LATER STAGE
             
 #            # Real space stabilization (Laplacian diffusion)
 #            F  = Constant(self.realreg_nu) * inner(grad(sr), grad(self.wr))*dx # real part
@@ -474,10 +479,9 @@ class CPO():
             field_np = field_np.reshape((dim, n_verts)).T # [N,3]
         return field_np
 
-    def mat3d(self, D2, dn=4, elebased=False):
-        dofs = self.dofs0 if elebased else self.dofs
-        D2 = np.array([D2[nn*dn:(nn+1)*dn] for nn in dofs]) # -> [node, D2 flat index 0 to 3]
-        return utils.mat3d_arr(D2, self.modelplane, reshape=True) # -> [node,3,3]
+    def mat3d(self, D2):
+        # Model-plane tensors D2[node,2,2] (or flattened) -> R^3 tensors D3[node,3,3] (tr=0, no out-of-plane shear); works for nodal and elementwise arrays
+        return utils.mat3d_arr(D2, self.modelplane)
 
 
     """

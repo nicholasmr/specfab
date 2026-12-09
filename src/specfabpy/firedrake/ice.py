@@ -38,39 +38,34 @@ class IceFabric(CPO):
 
         ### Bulk enhancement factors wrt axes ei=(e1,e2,e3)
 
-        if   len(ei) == 0:          ei = self.mi_np.swapaxes(0,1) # use CPO eigenframe (mi[node,i,xyz]) so that Ei are eigenenhancements
-        elif len(ei[0].shape) == 1: ei = utils.ei_tile(ei, self.numdofs) # ei[i][node,xyz] = (e1[node,xyz], e2, e3)
+        nlm_np, mi_np, numdofs = (self.nlm0_np, self.mi0_np, self.numdofs0) if elebased else (self.nlm_np, self.mi_np, self.numdofs)
+
+        if   len(ei) == 0:          ei = mi_np.swapaxes(0,1) # use CPO eigenframe (mi[node,i,xyz]) so that Ei are eigenenhancements
+        elif len(ei[0].shape) == 1: ei = utils.ei_tile(ei, numdofs) # ei[i][node,xyz] = (e1[node,xyz], e2, e3)
 
         if model == 'LTS':
             if self.gn != 1: raise ValueError('Ice.Ei(): only gn = 1 (linear viscous grains) is supported')
             if not(0 <= self.alpha <= 1): raise ValueError('Ice.Ei(): alpha should be between 0 and 1')
-            Ei_np = viscoplastic.Ei_tiso_arr(self.nlm_np, *ei, self.gEi, self.alpha, self.gn) # [node, Voigt index 1--6]
-            # Set erroneously negative E_ij to a very small value (flow inhibiting), since can be slightly
-            # negative when it should be very small but positive if truncation L is not large enough in transient CPO modelling
-            Ei_np[Ei_np < 0] = 1e-2
-
+            Ei_np = viscoplastic.Ei_tiso_arr(nlm_np, *ei, self.gEi, self.alpha, self.gn).T # -> [Voigt index i, node]
+            Ei_np[Ei_np < 0] = 1e-2 # fix if needed (typically due to truncation error)
         elif model == 'DECAF':
-            Ei_np = viscoplastic.Ei_DECAF_arr(self.nlm_np, *ei, self.Emin_DECAF, self.Emax_DECAF, self.gn_DECAF) # [node, Voigt index 1--6]
-
+            Ei_np = viscoplastic.Ei_DECAF_arr(nlm_np, *ei, self.Emin_DECAF, self.Emax_DECAF, self.gn_DECAF).T # -> [Voigt index i, node]
         else:
             raise ValueError('Ice.Ei(): model "%s" not supported'%(model))
 
-        Ei = [Function(self.R) for _ in range(6)]
-        for kk in range(6): Ei[kk].dat.data[:] = Ei_np[:,kk]
-        if   elebased: return [self.to_elebased(Ei[ii]) for ii in range(6)]
-        elif to_numpy: return [self.to_numpy(Ei[ii])    for ii in range(6)]
-        else:          return Ei
+        Ei = [self.np_to_elebased(Ei_np[kk]) for kk in range(6)] if elebased else [self.np_to_nodalbased(Ei_np[kk]) for kk in range(6)]
+        return [self.to_numpy(Ei[kk]) for kk in range(6)] if to_numpy else Ei
 
 
     def E_CAFFE(self, u, D=None, to_numpy=False, elebased=False):
 
-        ### CAFFE model (Placidi et al., 2010)
+        ### CAFFE model
 
-        if D is None: D3 = self.mat3d(project(sym(grad(u)), self.G, **self.kw_project).dat.data_ro)
-        else:         D3 = project(D, self.T, **self.kw_project).dat.data_ro.reshape((-1, 3, 3))
+        G, T = (self.G0, self.T0) if elebased else (self.G, self.T)
+        if D is None: D3_np = self.mat3d(project(sym(grad(u)), G, **self.kw_project).dat.data_ro)
+        else:         D3_np = project(D, T, **self.kw_project).dat.data_ro.reshape((-1, 3, 3))
+        nlm_np = self.nlm0_np if elebased else self.nlm_np
 
-        E = Function(self.R)
-        E.dat.data[:] = viscoplastic.E_CAFFE_arr(self.nlm_np, D3, self.Emin_CAFFE, self.Emax_CAFFE, self.gn_CAFFE)[:]
-        if elebased: return self.to_elebased(E)
-        else:        return self.to_numpy(E) if to_numpy else E
-
+        E_np = viscoplastic.E_CAFFE_arr(nlm_np, D3_np, self.Emin_CAFFE, self.Emax_CAFFE, self.gn_CAFFE)
+        E = self.np_to_elebased(E_np) if elebased else self.np_to_nodalbased(E_np)
+        return self.to_numpy(E) if to_numpy else E

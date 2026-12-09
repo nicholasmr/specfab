@@ -97,11 +97,11 @@ contains
     
     function Mk_LROT_arr(eps, omg, iota, nlm_len, rnlm_len) result(Mk)
         implicit none
-        real(kind=dp), intent(in)   :: eps(:,:,:), omg(:,:,:), iota
-        integer, intent(in)         :: nlm_len, rnlm_len
-        real(kind=dp)               :: Mk(4,size(eps,1),rnlm_len,rnlm_len)
-        complex(kind=dp)            :: nlm(nlm_len) ! dummy
-        integer                     :: nn
+        real(kind=dp), intent(in) :: eps(:,:,:), omg(:,:,:), iota
+        integer, intent(in)       :: nlm_len, rnlm_len
+        real(kind=dp)             :: Mk(4,size(eps,1),rnlm_len,rnlm_len)
+        complex(kind=dp)          :: nlm(nlm_len) ! dummy
+        integer                   :: nn
         do nn=1,size(eps,1)
             Mk(:,nn,:,:) = reduce_M(M_LROT(nlm, eps(nn,:,:), omg(nn,:,:), iota), rnlm_len)
         end do        
@@ -109,22 +109,34 @@ contains
 
     function Mk_DDRX_src_arr(tau, nlm_len, rnlm_len) result(Mk)
         implicit none
-        real(kind=dp), intent(in)   :: tau(:,:,:)
-        integer, intent(in)         :: nlm_len, rnlm_len
-        real(kind=dp)               :: Mk(4,size(tau,1),rnlm_len,rnlm_len)
-        complex(kind=dp)            :: nlm(nlm_len) ! dummy
-        integer                     :: nn
+        real(kind=dp), intent(in) :: tau(:,:,:)
+        integer, intent(in)       :: nlm_len, rnlm_len
+        real(kind=dp)             :: Mk(4,size(tau,1),rnlm_len,rnlm_len)
+        complex(kind=dp)          :: nlm(nlm_len) ! dummy
+        integer                   :: nn
         do nn=1,size(tau,1)
             Mk(:,nn,:,:) = reduce_M(M_DDRX_src(nlm, tau(nn,:,:)), rnlm_len)
         end do        
     end
     
+    function Mk_DDRXGF_arr(tau, nlm_len, rnlm_len) result(Mk)
+        implicit none
+        real(kind=dp), intent(in) :: tau(:,:,:)
+        integer, intent(in)       :: nlm_len, rnlm_len
+        real(kind=dp)             :: Mk(4,size(tau,1),rnlm_len,rnlm_len)
+        complex(kind=dp)          :: nlm(nlm_len) ! dummy
+        integer                   :: nn
+        do nn=1,size(tau,1)
+            Mk(:,nn,:,:) = reduce_M(M_DDRXGF(nlm, tau(nn,:,:)), rnlm_len)
+        end do        
+    end
+    
     function Mk_CDRX_arr(N, nlm_len, rnlm_len) result(Mk)
         implicit none
-        integer, intent(in)         :: N, nlm_len, rnlm_len
-        real(kind=dp)               :: Mk(4,N,rnlm_len,rnlm_len)
-        complex(kind=dp)            :: nlm(nlm_len) ! dummy
-        integer                     :: nn
+        integer, intent(in) :: N, nlm_len, rnlm_len
+        real(kind=dp)       :: Mk(4,N,rnlm_len,rnlm_len)
+        complex(kind=dp)    :: nlm(nlm_len) ! dummy
+        integer             :: nn
         do nn=1,N
             Mk(:,nn,:,:) = reduce_M(cmplx(M_CDRX(nlm), 0d0, kind=dp), rnlm_len)
         end do        
