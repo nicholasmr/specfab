@@ -123,8 +123,8 @@ def frame(tt):
     mrk = ['s','o','d']
     ss = [4,1,1] # sub-sample interval
     for ii,expr in enumerate(experiments):
-        corr = load_ice_experiment(expr)
-        x, y = corr['n20'], corr['n40']
+        _, nl0, fnames = load_ice_experiment(expr, use_rotated=True)
+        x, y = nl0[0], nl0[1]
         ax.plot(x[::ss[ii]], y[::ss[ii]], ms=8, ls='none', color=expr['color'], fillstyle='none', marker=mrk[ii], label=expr['plotname'])
 
     ### Misc

@@ -1,10 +1,7 @@
-# N. M. Rathmann <rathmann@nbi.ku.dk>, 2022
+# N. M. Rathmann <rathmann@nbi.ku.dk>, 2022-
 
 """
-Experiment definitions.
-
-Samples should be approximately rotationally symmetric for this analysis to be meaningful.
-If not, correlations may not follow modeled line, or incorrectly seem to fall outside the range of physically-allowed eigenvalues.
+Experiment definitions
 """
 
 import sys, os, copy, code # code.interact(local=locals())
@@ -32,7 +29,8 @@ expr_Qi = {\
     'plotname': 'Q19, simple shear, cold', \
     'type':'ss', \
     'coords':'quaternion', \
-    'flist': ['PIL135 shear 20 clean.ctf.csv', 'PIL142 shear 20 clean.ctf.csv', 'PIL144_shear_30_clean.ctf.csv', 'PIL145_shear_30_clean.ctf.csv'], \
+    #'flist': ['PIL135 shear 20 clean.ctf.csv', 'PIL142 shear 20 clean.ctf.csv', 'PIL144_shear_30_clean.ctf.csv', 'PIL145_shear_30_clean.ctf.csv'], \
+    'flist': -1, # all files
     'skiprows': 0, \
     'sep': ',', \
     'color':'tab:olive' \
@@ -40,46 +38,50 @@ expr_Qi = {\
             
 # (Fan et al., 2020, 2021)
 expr_Fan_30 = {\
-    'path': 'Fan_etal_-30', \
+    'path': 'Fan_etal_30', \
     'plotname': 'F20, uniax. compr., cold', \
     'type':'uc', \
     'coords':'quaternion', \
-    'flist': ['series_-30/PIL165_30mu.ctf.csv', 'series_-30/PIL166_30mu.ctf.csv', 'series_-30/PIL243_30mu.ctf.csv'], \
+    #'flist': ['series_-30/PIL165_30mu.ctf.csv', 'series_-30/PIL166_30mu.ctf.csv', 'series_-30/PIL243_30mu.ctf.csv'], \
+    'flist': -1, 
     'skiprows': 0, \
     'sep': ',', \
     'color':'#6a3d9a' \
 }
 
 expr_Fan_20 = {\
-    'path': 'Fan_etal_-20', \
+    'path': 'Fan_etal_20', \
     'plotname': None, \
     'type':'uc', \
     'coords':'quaternion', \
-    'flist': ['series_-20/PIL182_30mu.ctf.csv', 'series_-20/PIL184_30mu.ctf.csv', 'series_-20/PIL185_30mu.ctf.csv', 'series_-20/PIL254_30mu.ctf.csv', 'series_-20/PIL255_30mu.ctf.csv'], \
+    #'flist': ['series_-20/PIL182_30mu.ctf.csv', 'series_-20/PIL184_30mu.ctf.csv', 'series_-20/PIL185_30mu.ctf.csv', 'series_-20/PIL254_30mu.ctf.csv', 'series_-20/PIL255_30mu.ctf.csv'], \
+    'flist': -1, 
     'skiprows': 0, \
     'sep': ',', \
     'color':'#6a3d9a' \
 }
 
 expr_Fan_10 = {\
-    'path': 'Fan_etal_-10', \
+    'path': 'Fan_etal_10', \
     'plotname': 'F20, uniax. compr., warm', \
     'type':'ucw', \
     'coords':'quaternion', \
-#    'flist': ['series_-10/PIL007_30mu.crc.csv','series_-10/PIL163_30mu.crc.csv','series_-10/PIL176_30mu.crc.csv','series_-10/PIL177_30mu.crc.csv','series_-10/PIL178_30mu.crc.csv',], \
-    'flist': ['series_-10/PIL007_30mu.crc.csv','series_-10/PIL163_30mu.crc.csv','series_-10/PIL177_30mu.crc.csv','series_-10/PIL178_30mu.crc.csv',], \
+##    'flist': ['series_-10/PIL007_30mu.crc.csv','series_-10/PIL163_30mu.crc.csv','series_-10/PIL176_30mu.crc.csv','series_-10/PIL177_30mu.crc.csv','series_-10/PIL178_30mu.crc.csv',], \
+#    'flist': ['series_-10/PIL007_30mu.crc.csv','series_-10/PIL163_30mu.crc.csv','series_-10/PIL177_30mu.crc.csv','series_-10/PIL178_30mu.crc.csv',], \
+    'flist': -1, 
     'skiprows': 0, \
     'sep': ',', \
     'color':'#e31a1c' \
 }
 
 expr_Fan_4 = {\
-    'path': 'Fan_etal_-4', \
+    'path': 'Fan_etal_4', \
     'plotname': None, \
     'type':'ucw', \
     'coords':'quaternion', \
-#    'flist': ['series_-4/undeformed.ctf.csv','series_-4/OIL006.ctf.csv','series_-4/OIL007.ctf.csv','series_-4/OIL008.ctf.csv','series_-4/OIL009.ctf.csv',], \
-    'flist': ['series_-4/OIL006.ctf.csv','series_-4/OIL007.ctf.csv','series_-4/OIL008.ctf.csv'], \
+##    'flist': ['series_-4/undeformed.ctf.csv','series_-4/OIL006.ctf.csv','series_-4/OIL007.ctf.csv','series_-4/OIL008.ctf.csv','series_-4/OIL009.ctf.csv',], \
+#    'flist': ['series_-4/OIL006.ctf.csv','series_-4/OIL007.ctf.csv','series_-4/OIL008.ctf.csv'], \
+    'flist': -1, 
     'skiprows': 0, \
     'sep': ',', \
     'color':'#e31a1c' \
@@ -87,7 +89,7 @@ expr_Fan_4 = {\
 
 expr_Priestley = {\
     'path': 'Priestley', \
-    'plotname': 'Priestley shear margin', \
+    'plotname': 'Priestley s.m.', \
     'type':'ss', \
     'coords':'quaternion', \
     'flist': ['003.ctf.csv', '007.ctf.csv', '013.ctf.csv', '023.ctf.csv', '036.ctf.csv', '047.ctf.csv', '063.ctf.csv'], \
@@ -108,10 +110,9 @@ expr_SPICE = {\
     'color':'#ff7f00' \
 }
 
-# UNPUBLISHED DATA; Contact Ilka Weikusat (AWI) for permission to use
 expr_EGRIP_S5 = {\
     'path': 'EGRIP_S5', \
-    'plotname': 'NEGIS shear margin', \
+    'plotname': 'NEGIS s.m.', \
     'type':'ss', \
     'coords':'spherical', 'I_azi':0, 'I_lat':1, 'isdeg':True, 'iscolat':False, \
     'flist': ['stereo_EGRIP_S5_124_1_20.txt', 'stereo_EGRIP_S5_124_3_20.txt', 'stereo_EGRIP_S5_124_volume_vertical_2_20.txt'], \
@@ -120,17 +121,16 @@ expr_EGRIP_S5 = {\
     'color':'#6a3d9a' \
 }
 
-# UNPUBLISHED DATA; Contact Ilka Weikusat (AWI) for permission to use
-expr_EGRIP_MAIN = {\
-    'path': 'EGRIP_MAIN', \
-    'plotname': 'EGRIP', \
-    'type':'ue', \
-    'coords':'spherical', 'I_azi':0, 'I_lat':1, 'iscolat':False, \
-    'flist': ['EGRIP3328_1_stereo.txt', 'EGRIP3680_3_stereo.txt', 'EGRIP3795_3_stereo.txt'], \
-    'skiprows': 0, \
-    'sep': '\t', \
-    'color':'#6a3d9a' \
-}
+#expr_EGRIP_MAIN = {\
+#    'path': 'EGRIP_MAIN', \
+#    'plotname': 'EGRIP', \
+#    'type':'ue', \
+#    'coords':'spherical', 'I_azi':0, 'I_lat':1, 'isdeg':True, 'iscolat':False, \
+#    'flist': ['EGRIP3328_1_stereo.txt', 'EGRIP3680_3_stereo.txt', 'EGRIP3795_3_stereo.txt'], \
+#    'skiprows': 0, \
+#    'sep': '\t', \
+#    'color':'#6a3d9a' \
+#}
 
 expr_GRIP = {\
     'path': 'GRIP', \

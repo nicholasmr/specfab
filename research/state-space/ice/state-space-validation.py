@@ -18,7 +18,7 @@ sys.path.insert(0, '..')
 from localheader import *
 from experiments import * # experiment definitions (data structures for experiment files, etc.)
 
-from specfabpy import parameters, constants as sfconst, utils, state, moments, plotting as sfplt
+from specfabpy import parameters, constants as sfc, utils, state, moments, plotting as sfplt
 from specfabpy.integrate import lagrangianparcel
 FS = sfplt.setfont_tex(fontsize=12)
 
@@ -50,14 +50,9 @@ sp = utils.StateSpace(xlims, ylims, RESX, RESY)
 # Experimental data to plot
 #--------------------
 
-# All data (Gerber et al., 2023)
-experiments = (expr_GRIP, expr_LAWDOME, expr_EGRIP_MAIN, expr_SPICE, expr_EGRIP_S5, expr_Priestley, expr_Qi, expr_Fan_10,expr_Fan_4, expr_Hunter) 
+experiments = (expr_GRIP, expr_LAWDOME, expr_SPICE, expr_EGRIP_S5, expr_Priestley, expr_Qi, expr_Fan_10,expr_Fan_4, expr_Hunter) 
 
-# Lilien et al. (2022)
-#experiments = (expr_GRIP, expr_LAWDOME, expr_EGRIP_MAIN, expr_SPICE, expr_Priestley, expr_Qi, expr_Fan_10,expr_Fan_4, expr_Hunter) 
-
-# DEBUG
-#experiments = (expr_GRIP,)
+#experiments = (expr_GRIP,) # debug
 
 #--------------------
 # Modeled correlations
@@ -104,7 +99,7 @@ if INTEGRATE_MODEL:
     nlm_ue, _  = integrate_model(nlm_iso, 'LROT', 'ue', name='ue') 
     _, nlmr_ss = integrate_model(nlm_iso, 'LROT', 'ss', name='ss', rotate=True) 
 
-    f_nlm_init = lambda nlm, n20_ref: nlm[np.argmin(np.abs(nlm[:,sfconst.I20]-n20_ref)), :] 
+    f_nlm_init = lambda nlm, n20_ref: nlm[np.argmin(np.abs(nlm[:,sfc.I20]-n20_ref)), :] 
     nlm_ddrx1, _ = integrate_model(f_nlm_init(nlm_ue, -0.20), 'DDRX', 'uc', name='ddrx1') # DDRX trajectory 1
     nlm_ddrx2, _ = integrate_model(f_nlm_init(nlm_uc, +0.00), 'DDRX', 'uc', name='ddrx2') # DDRX trajectory 2
     nlm_ddrx3, _ = integrate_model(f_nlm_init(nlm_uc, +0.20), 'DDRX', 'uc', name='ddrx3') # DDRX trajectory 3
@@ -157,7 +152,8 @@ c_cdrx = 'k'
 
 sp.set_mask_shading() 
 sp.plot_mask(ax)
-sp.plot_endmembers(ax, FS, ms=8.5, dy0=0.07, show_circle=False, c_planar=sp.c_planar, c_pole=sp.c_pole)
+sp.plot_endmembers(ax, FS, ms=8.5, dy0=0.07, show_circle=False, c_planar=sp.c_planar, c_pole=sp.c_pole, 
+    txt_pole=r'\bf Pole', txt_planar=r'\bf Planar', txt_isotropic=r'\bf Isotropic')
     
 ### Plot E_zz
 
@@ -199,7 +195,7 @@ kwargs_lbl = dict(ha='center', fontsize=FS-1)
 plt.text(+0.300/norm, +0.180/norm, '{\\bf Single maximum}', color=sp.c_pole, rotation=37, **kwargs_lbl)
 plt.text(-0.175/norm, +0.125/norm, '{\\bf Girdle}', color=sp.c_planar, rotation=-40, **kwargs_lbl)
 plt.text(+0.025/norm, -0.325/norm, '{\\bf Circle}', color=c_ddrx, rotation=-25, **kwargs_lbl)
-plt.text(-0.250/norm, -0.350/norm, '{\\bf Unphysical}\n{\\bf eigenvalues}', color=sfplt.c_dgray, rotation=0, **kwargs_lbl)
+plt.text(-0.250/norm, -0.350/norm, '{Unphysical}\n{eigenvalues}', color=sfplt.c_dgray, rotation=0, **kwargs_lbl)
 
 ### Plot ODF insets
 
@@ -207,9 +203,9 @@ if PLOT_ODF_INSETS:
 
     ### Define observational states
     
-    (q, qr, m, mnew, caxes, nlm, nlmr, lm) = load_sample('007.ctf.csv', expr_Priestley)
+    (q, qr, m, mnew, caxes, nlm, nlmr, lm) = load_sample('data/Priestley/007.ctf.csv', expr_Priestley)
     (qlatr, qcolatr, qlonr) = qr
-    nlmr_L4 = nlmr[:sfconst.L4len]/norm
+    nlmr_L4 = nlmr[:sfc.L4len]/norm
     cax_Priestley = (qlatr,qlonr,expr_Priestley['color'])
     
     ### Define model states
@@ -236,11 +232,11 @@ if PLOT_ODF_INSETS:
                 
         # Plot ODF
         nlm = ODF['nlm']*norm
-        sfplt.plotODF(nlm, lm, axin, lvlset=(np.linspace(0.0,ODF['lvlmax'],6), lambda x,p:'%.1f'%x), showcb=False)
+        sfplt.plotODF(nlm[:sfc.L6len], lm, axin, lvlset=(np.linspace(0.0,ODF['lvlmax'],6), lambda x,p:'%.1f'%x), showcb=False)
 
         # Arrow to ODF state
-        n20_ = np.real(nlm[sfconst.I20])/norm
-        n40_ = np.real(nlm[sfconst.I40])/norm
+        n20_ = np.real(nlm[sfc.I20])/norm
+        n40_ = np.real(nlm[sfc.I40])/norm
         ax.annotate("", xy=(n20_, n40_), xycoords='data', \
                         xytext=(n20_+ODF['darr'][0]/norm, n40_+sc**2*ODF['darr'][1]/norm), textcoords='data', \
                         arrowprops=dict(arrowstyle="-|>", connectionstyle="arc3", facecolor='black'),zorder=20)            
@@ -253,8 +249,8 @@ if PLOT_ODF_INSETS:
 ### Experimental data points
 
 for ii,expr in enumerate(experiments):
-    corr = load_ice_experiment(expr)
-    x, y = corr['n20'], corr['n40']
+    nlm, nl0, fnames = load_ice_experiment(expr, use_rotated=True)
+    x, y = nl0[0], nl0[1]
     if expr['type']=='ss':  mrk = 's'
     if expr['type']=='ue':  mrk = '^'
     if expr['type']=='uc':  mrk = 'd'

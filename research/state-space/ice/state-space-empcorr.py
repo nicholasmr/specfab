@@ -18,7 +18,7 @@ FS = sfplt.setfont_tex(fontsize=12)
 # Config
 #--------------------
 
-experiments = (expr_GRIP, expr_LAWDOME,  expr_EGRIP_MAIN, expr_SPICE, expr_Priestley, expr_EGRIP_S5) 
+experiments = (expr_GRIP, expr_LAWDOME,  expr_SPICE, expr_Priestley, expr_EGRIP_S5) 
 
 L = 8
 lm, nlm_len = state.get_lm(L) 
@@ -46,13 +46,13 @@ sp.setup_secondary_xaxis(ax, fontsize=FS+1)
 sp.set_mask_shading(shade_circle=False) 
 sp.plot_mask(ax)
 sp.plot_endmembers(ax, FS, ms=8.5, dy0=0.07, show_circle=False, c_planar=sp.c_planar, c_pole=sp.c_pole)
-plt.text(2.0, -1.1, '{\\bf Unphysical}\n\\bf{eigenvalues}', color=sp.c_dgray, ha='center', rotation=0, fontsize=FS-1)
+plt.text(2.0, -1.1, '{Unphysical}\n{eigenvalues}', color=sp.c_dgray, ha='center', rotation=0, fontsize=FS-1)
 
 ### Experimental data points
 
 for ii,expr in enumerate(experiments):
-    corr = load_ice_experiment(expr)
-    x, y = corr['n20'], corr['n40']
+    nlm, nl0, fnames = load_ice_experiment(expr, use_rotated=True)
+    x, y = nl0[0], nl0[1]
     if expr['type']=='ss':  mrk = 's'
     if expr['type']=='ue':  mrk = '^'
     if expr['type']=='uc':  mrk = 'd'

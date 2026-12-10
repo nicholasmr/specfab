@@ -1,10 +1,7 @@
-# N. M. Rathmann <rathmann@nbi.ku.dk>, 2022-2023
+# N. M. Rathmann <rathmann@nbi.ku.dk>, 2022-
 
 """
-Experiment definitions.
-
-Samples should be approximately rotationally symmetric for this analysis to be meaningful.
-If not, correlations may not follow modeled line, or incorrectly seem to fall outside the range of physically-allowed eigenvalues.
+Experiment definitions
 """
 
 import sys, os, copy, code # code.interact(local=locals())

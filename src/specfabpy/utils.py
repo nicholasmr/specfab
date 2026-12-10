@@ -92,7 +92,6 @@ def sph2cart(colat, lon, deg=False):
     
     if deg: colat, lon = np.deg2rad(colat), np.deg2rad(lon)
     colat, lon = np.atleast_1d(colat), np.atleast_1d(lon)
-    
     r = np.array([ [np.cos(lon[ii])*np.sin(colat[ii]), np.sin(lon[ii])*np.sin(colat[ii]), +np.cos(colat[ii])] for ii in range(len(colat)) ]) 
     return r
 

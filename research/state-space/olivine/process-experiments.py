@@ -1,11 +1,12 @@
-# N. M. Rathmann <rathmann@nbi.ku.dk>, 2022-2024
+# N. M. Rathmann <rathmann@nbi.ku.dk>, 2022-
 
 """
 Script for processing experimental data that generates a2 and a4 from measured grain orientations
+
+NO LONGER IN WORKING ORDER --> UPDATE TO NEW APPROACH/API LIKE FOR ICE (../localheader.py CHANGED SIGNIFICANTLY)
 """
 
 import sys, os, copy, code # code.interact(local=locals())
-
 import numpy as np
 import quaternion as qt # pip3 install numpy-quatern
 import pandas as pd

@@ -235,18 +235,29 @@ def S2grid(latres, lonres):
     
 def isvisible(ax, lon, lat):
     ### Helper
-    x, y = ax.projection.transform_point(lon, lat, ax.projection.as_geodetic())
-    return np.isfinite(x) and np.isfinite(y)
-    
+    scalar = np.ndim(lon) == 0 and np.ndim(lat) == 0
+    lon, lat = np.broadcast_arrays(np.asarray(lon, dtype=float), np.asarray(lat, dtype=float))
+    xyz = ax.projection.transform_points(ax.projection.as_geodetic(), lon.ravel(), lat.ravel())
+    vis = (np.isfinite(xyz[:,0]) & np.isfinite(xyz[:,1])).reshape(lon.shape)
+    return bool(vis) if scalar else vis
+    ### OLD VERSION WITHOUT ARRAY SUPPORT
+    #x, y = ax.projection.transform_point(lon, lat, ax.projection.as_geodetic())
+    #return np.isfinite(x) and np.isfinite(y)
+
 def plotS2point(ax, v, *args, **kwargs):
 
     """
-    Plot point on S2: wraps plt.plot()
+    Plot point(s) on S2: wraps plt.plot()
     """
 
-    lat, colat, lon = cart2sph(v, deg=True); 
-    return ax.plot([lon],[lat], *args, **kwargs) if isvisible(ax, lon, lat) else None
-    
+    lat, colat, lon = cart2sph(v, deg=True)
+    vis = np.atleast_1d(isvisible(ax, lon, lat))
+    if not vis.any(): return None
+    lon, lat = np.atleast_1d(lon)[vis], np.atleast_1d(lat)[vis]
+    return ax.plot(lon[np.newaxis], lat[np.newaxis], *args, **kwargs) # 1xN => each point is its own Line2D (no connecting lines)
+    ### OLD VERSION WITHOUT ARRAY SUPPORT
+    #lat, colat, lon = cart2sph(v, deg=True); 
+    #return ax.plot([lon],[lat], *args, **kwargs) if isvisible(ax, lon, lat) else None    
     
 def plotS2text(ax, v, text, *args, **kwargs):
 

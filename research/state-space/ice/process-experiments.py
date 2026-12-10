@@ -1,136 +1,117 @@
 # N. M. Rathmann <rathmann@nbi.ku.dk>, 2022
 
 """
-Script for processing experimental data that generates a2 and a4 from measured grain orientations and derives nlm
+Script for processing experimental data that derives CPO state
 """
 
 import sys, os, copy, code # code.interact(local=locals())
-
 import numpy as np
 import pickle, glob
+from termcolor import cprint
 
 import matplotlib.pyplot as plt
 import matplotlib.gridspec as gridspec
 
 sys.path.insert(0, '..')
 from localheader import * 
-from experiments import * # experiment definitions (data structures for experiment files, etc.)
-
-from specfabpy import constants, utils
-from specfabpy import plotting as sfplt
+from experiments import * # experiment definitions
+from specfabpy import constants as sfc, state, utils, plotting as sfplt
 FS = sfplt.setfont_tex(fontsize=12)
 
 PLOT_OVERVIEW_FIGURE = True
+PLOT_CAXES_SUBSAMPLE = 20 # 1=all caxes
+
+L = 10
+lm, nlm_len = state.get_lm(L)
 
 #--------------------
-# Select experiments to process
+# SELECT EXPERIMENTS (see definitions in experiments.py)
 #--------------------
-
-# See definitions in experiments.py 
 
 # All data
 experiments = (expr_GRIP, expr_LAWDOME,  expr_EGRIP_MAIN, expr_SPICE, expr_EGRIP_S5, expr_Priestley, expr_Qi, expr_Fan_10,expr_Fan_4, expr_Hunter) 
 
 # Subsets
 experiments = (expr_LAWDOME,  expr_EGRIP_MAIN, expr_SPICE, expr_EGRIP_S5, expr_Priestley, expr_Qi, expr_Fan_10,expr_Fan_4, expr_Hunter) 
-experiments = (expr_GRIP,)
+experiments = (expr_Qi, expr_Fan_30,expr_Fan_20,expr_Fan_10,expr_Fan_4,) 
 
 #--------------------
-# Process selected experiments
+# PROCESS EXPERIMENTS
 #--------------------
 
 for expr in experiments:
 
-    corr = {'n20':[], 'n40':[], 'n60':[]} # container for correlation data
-    
-    print('\n----------------------------------')
-    print('Processing experiments in %s/'%(expr['path']))
-    print('----------------------------------')
+    cprint('=== Processing experiments in %s/ ==='%(expr['path']), "red", attrs=["bold"])
 
-    flist = expr['flist']
-    expr_fnames = [os.path.basename(f)[0:] for f in flist] # name according to three first letters of file name
+    if np.isscalar(expr['flist']) and expr['flist']==-1:
+        globstr = 'data/%s/*.csv'%(expr['path'])
+        cprint('...all files requested, globbing %s'%(globstr), "green", attrs=["bold"])
+        flist = glob.glob(globstr)
+    else:
+        cprint('...INDIVIDUAL files requested', "green", attrs=["bold"])
+        flist = ['data/%s/%s'%(expr['path'],f) for f in expr['flist']]
 
-    for ff, fname in enumerate(flist):
+    #print(flist)
+    expr_fnames = [os.path.basename(f)[0:] for f in flist]
 
-        ### Load sample
-        
-        (q, qr, m, mnew, caxes, nlm, nlmr, lm) = load_sample(fname, expr)
-        (qlat, qcolat, qlon) = q
-        (qlatr, qcolatr, qlonr) = qr
-        (m_lat, m_colat, m_lon) = m
-        (mnew_lat, mnew_colat, mnew_lon) = mnew
-        
-        ### Lowest-order representation for reference
+    # data dict to be dumped as pickle file
+    N = len(flist)
+    dd = dict(
+        nlm     = np.zeros((N,nlm_len), dtype=np.complex128),
+        nlm_rot = np.zeros((N,nlm_len), dtype=np.complex128),
+        fname   = ['',]*N,
+    )
 
-        nlm_L2 = nlm.copy()
-        nlm_L2[constants.L2len:] = 0
+    for ii, fname in enumerate(flist):
+
+        (q,qr, m,mr, caxes, nlm,nlmr, lm) = load_sample(fname, expr, L=L)
+        dd['nlm'][ii,:]     = nlm
+        dd['nlm_rot'][ii,:] = nlmr
+        dd['fname'][ii]     = fname
         
-        nlmr_L2 = nlmr.copy()
-        nlmr_L2[constants.L2len:] = 0
-        
-        ### Save correlation for later plotting
-        
-        corr['n20'].append(np.real(nlmr[constants.I20])) # nl0 are identically real 
-        corr['n40'].append(np.real(nlmr[constants.I40]))
-        corr['n60'].append(np.real(nlmr[constants.I60]))
-        
-        """
-        Setup figure for plotting the derived ODF and rotated c-axes of the sample.
-        This is an overview figure meant for verifying the sample was processed correctly.
-        """
+        ### Overview figure meant for verifying the sample was processed correctly
+
+        DO_ROT = (expr['type'] != 'ss')
+        DO_ROT = 1
 
         if PLOT_OVERVIEW_FIGURE:
 
-            ### Setup figure etc.
-            
-            scale = 2.2
-            fig = plt.figure(figsize=(2.7*scale,3*scale))
+            scale = 2.0
+            fig = plt.figure(figsize=(2.7*scale,2.8*scale))
             gs = gridspec.GridSpec(2,3)
-            gs.update(left=0.03, right=1-0.03/3, top=0.99, wspace=0.015*18, hspace=0.35)
+            gs.update(left=0.03, right=1-0.03/3, top=0.99, wspace=0.015*18, hspace=0.15)
 
             geo, prj = sfplt.getprojection(rotation=0, inclination=40)
-            ax1,ax2,ax3    = [plt.subplot(gs[0, ii], projection=prj) for ii in range(3)]
-            ax1r,ax2r,ax3r = [plt.subplot(gs[1, ii], projection=prj) for ii in range(3)]
-            for axi in (ax1,ax2,ax3, ax1r,ax2r,ax3r): axi.set_global()
+            axi  = [plt.subplot(gs[0, ii], projection=prj) for ii in range(3)]
+            axri = [plt.subplot(gs[1, ii], projection=prj) for ii in range(3)] if DO_ROT else []
+            for ax in axi+axri: 
+                ax.set_global()
+                sfplt.plotcoordaxes(ax, geo, fontsize=16, axislabels='xi', color=sfplt.c_dred)
 
-            kwargs_ODF = dict(lvlset=(np.linspace(0,0.4,9),lambda x,p:'%.1f'%x), cbtickintvl=4)
-            kwargs_dp  = dict(ms=0.5, marker='o', c=sfplt.c_blue, transform=geo) # data points
-            kwargs_m   = dict(marker='o', markersize=4, c=sfplt.c_green, zorder=10, transform=geo)
-            kwargs_cax = dict(axislabels='vuxi', color=sfplt.c_dred)
+            def plot_set(axi, nlm, qang, mang):
+                nlm2 = nlm[:sfc.L2len] # L=2 truncated
+                #cmap = sfplt.mtexcmap() # MTEX-like
+                kw_ODF = dict(lvlset=(np.linspace(0,0.3,9),lambda x,p:'%.1f'%x), cmap='Greys', cbtickintvl=3, cbaspect=15, cbfraction=0.03)
+                sfplt.plotODF(nlm,  lm, axi[0], **kw_ODF)
+                sfplt.plotODF(nlm2, lm, axi[1], **kw_ODF)
+                sfplt.plotODF(nlm,  lm, axi[2], **kw_ODF)
+                colat = qang[0][::PLOT_CAXES_SUBSAMPLE]
+                lon   = qang[1][::PLOT_CAXES_SUBSAMPLE]
+                plot_points(axi[0], colat, lon, ms=0.5, marker='o', c='k', transform=geo) # all obs c-axes
+                for ax in axi: plot_points(ax, *mang, marker='X', markersize=8, c='tab:green', zorder=10, transform=geo) # principal direction
             
-            ### Plot -- true frame
-            
-            sfplt.plotODF(nlm,    lm, ax1, **kwargs_ODF)
-            sfplt.plotODF(nlm_L2, lm, ax2, **kwargs_ODF)
-            sfplt.plotODF(nlm,    lm, ax3, **kwargs_ODF)
+            # q,qr,m,mr are each a 3-tupple of unit vector directions, e.g. q = (q_lat, q_colat, q_lon) 
+            plot_set(axi,  nlm,  q[1:],  m[1:])  # true frame
+            if DO_ROT: plot_set(axri, nlmr, qr[1:], mr[1:]) # rotated frame
 
-            plot_points(ax1, *get_deg(qlat, qlon), **kwargs_dp)
-
-            for axi in (ax1,ax2,ax3): 
-                sfplt.plotcoordaxes(axi, geo, **kwargs_cax)
-                plot_points(axi, *get_deg(utils.colat2lat(m_colat), m_lon), **kwargs_m)
-                        
-            ### Plot -- rotated frame
-            
-            sfplt.plotODF(nlmr,    lm, ax1r, **kwargs_ODF)
-            sfplt.plotODF(nlmr_L2, lm, ax2r, **kwargs_ODF)
-            sfplt.plotODF(nlmr,    lm, ax3r, **kwargs_ODF)
-
-            plot_points(ax1r, *get_deg(qlatr, qlonr), **kwargs_dp)
-                        
-            for axi in (ax1r,ax2r,ax3r): 
-                sfplt.plotcoordaxes(axi, geo, **kwargs_cax)
-                plot_points(axi, *get_deg(utils.colat2lat(mnew_colat), mnew_lon), **kwargs_m)
-
-            ### Save figure
-
-            fout = r'data/%s/overview-%s.png'%(expr['path'], expr_fnames[ff])
-            print('- Saving %s'%(fout))
-            plt.savefig(fout, dpi=250)
+            fout = r'data/%s/overview-%s.png'%(expr['path'], expr_fnames[ii])
+            print('*** Plotting results: %s'%(fout))
+            plt.savefig(fout, dpi=200, pad_inches=0.1, bbox_inches='tight')
             plt.close()
 
-    ### Save all correlations from the files of this experiment
-    fcorr = "observed-states/%s.p"%(expr['path']) # save this experiment's correlations in this file
-    print('\n=== Saving correlations: %s ==='%(fcorr))
-    pickle.dump(corr, open(fcorr, "wb"))
+    ### Save all processed files of experiment
+    
+    fsave = "observed-states/%s.p"%(expr['path']) # save this experiment's correlations in this file
+    cprint('\n=== Saving processed data to %s ===\n'%(fsave), "red", attrs=["bold"])
+    pickle.dump(dd, open(fsave, "wb"))
        

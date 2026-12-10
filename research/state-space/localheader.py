@@ -5,19 +5,20 @@ Header file for common routines etc.
 """
 
 import sys, os, copy, code # code.interact(local=locals())
-
 import numpy as np
 from scipy.spatial.transform import Rotation
+
 import quaternion as qt # pip3 install numpy-quatern (if fails try pip3 install numpy==1.23.1)
+
 import pandas as pd
 import pickle, glob
 
 import matplotlib.pyplot as plt
 import matplotlib.colors
 
-from specfabpy import utils, constants as sfconst, kinematics, moments, state, plotting as sfplt
+from specfabpy import utils, constants as sfc, kinematics, moments, state, plotting as sfplt
 
-norm = sfconst.snorm
+norm = sfc.snorm
 
 def get_deg(lat_or_colat, lon): return (np.rad2deg(lat_or_colat), np.rad2deg(lon))
 
@@ -29,6 +30,7 @@ def f_Fzz(F):        return [ F[tt,2,2] for tt in range(F.shape[0]) ]
 def f_strainzz(F):   return [ kinematics.F_to_strain(F[ii,:,:])[2,2] for ii in range(F.shape[0]) ]
 
 def f_shearang(nlm): return [ np.rad2deg(utils.colat2lat(get_m_angles(moments.a2(nlm[tt,:]))[0])) for tt in range(nlm.shape[0])]
+
 
 def get_m_angles(a2, Ilam1=-1):
 
@@ -44,9 +46,10 @@ def get_m_angles(a2, Ilam1=-1):
     _, m1_colat, m1_lon = utils.cart2sph(m1)
     return (m1_colat, m1_lon, m1) 
 
+
 def plot_trajectory(ax, nlm, arrpos=None, label=None, ls='-', lw=1.75, c='k', hwmul=1, zorder=14,  endmarker=False, mse=7):
 
-    x, y = np.real(nlm[:,sfconst.I20]), np.real(nlm[:,sfconst.I40])
+    x, y = np.real(nlm[:,sfc.I20]), np.real(nlm[:,sfc.I40])
     h, = ax.plot(x,y, ls=ls,lw=lw,c=c, label=label, zorder=zorder)
    
     if arrpos is not None:
@@ -61,11 +64,17 @@ def plot_trajectory(ax, nlm, arrpos=None, label=None, ls='-', lw=1.75, c='k', hw
     if endmarker: ax.plot(x[-1],y[-1], marker='o', ms=mse, ls='none', c=c, label=None, zorder=zorder) # fillstyle='none',
     
     return h
+    
+    
+def plot_points(ax, colat, lon, deg=False, **kwargs):
+    v = utils.sph2cart(colat, lon, deg=deg)
+    sfplt.plotS2point(ax, +v, **kwargs)
+    sfplt.plotS2point(ax, -v, **kwargs) # distribution is symmetric
 
-def load_sample(fname, expr, Ilam1=None):
 
-    fullfname = 'data/%s/%s'%(expr['path'],fname)
-    print('\n*** Loading %s'%(fullfname))
+def load_sample(fullfname, expr, Ilam1=None, L=20, weights=None, **kwargs):
+
+    print('\n*** Loading: %s'%(fullfname))
 
     df = pd.read_csv(fullfname, skiprows=expr['skiprows'], sep=expr['sep']) # header=expr['headerlen'], 
 
@@ -77,35 +86,35 @@ def load_sample(fname, expr, Ilam1=None):
     if expr['coords'] == 'quaternion':
         # Typical for processed EBSD data in MTEX (MATLAB)
         qs_comps = df.to_numpy()[:,:4] 
-        print('- using quaternion representation :: shape(qs_comps) =', np.shape(qs_comps))
+        print('*** Representation: quaternion w/ shape(qs_comps) =', np.shape(qs_comps))
         qs = qt.as_quat_array(qs_comps)
         sphcoords = qt.as_spherical_coords(qs)
-        qcolat, qlon = sphcoords[:,0], sphcoords[:,1] # colat [0;pi], lon [0;2pi]
-        qlat = utils.colat2lat(qcolat)
+        q_colat, q_lon = sphcoords[:,0], sphcoords[:,1] # colat [0;pi], lon [0;2pi]
+        q_lat = utils.colat2lat(q_colat)
 
     # Cartesian coordinate vector?            
     elif expr['coords'] == 'vector': 
         vj = df.to_numpy()
-        print('- using vector representation :: shape(vj) =', np.shape(vj))
-        qlat, qcolat, qlon = utils.cart2sph(vj)
+        print('*** Representation: vector w/ shape(vj) =', np.shape(vj))
+        q_lat, q_colat, q_lon = utils.cart2sph(vj)
 
     # Spherical coordinates?        
     else: 
         sphcoords = df.to_numpy()
-        print('- using spherical coordinate representation :: shape(sphcoords) =',np.shape(sphcoords))
-        qlat_ = sphcoords[:,expr['I_lat']].astype(np.float64)
-        qlon_ = sphcoords[:,expr['I_azi']].astype(np.float64)
-        qlat, qlon = (np.deg2rad(qlat_), np.deg2rad(qlon_)) if expr['isdeg'] else (qlat_, qlon_)
-        qcolat = utils.lat2colat(qlat)
-        if expr['iscolat']: qlat, qcolat = qcolat, qlat # swap
+        print('*** Representation: spherical coords w/ shape(sphcoords) =',np.shape(sphcoords))
+        q_lat_ = sphcoords[:,expr['I_lat']].astype(np.float64)
+        q_lon_ = sphcoords[:,expr['I_azi']].astype(np.float64)
+        q_lat, q_lon = (np.deg2rad(q_lat_), np.deg2rad(q_lon_)) if expr['isdeg'] else (q_lat_, q_lon_)
+        q_colat = utils.lat2colat(q_lat)
+        if expr['iscolat']: q_lat, q_colat = q_colat, q_lat # swap
 
     ### Determine ODF from discrete c-axis ensemble
     
-    L = 6
-    lm, nlm_len = state.get_lm(6)
-    caxes = utils.sph2cart(qcolat, qlon)
+    lm, nlm_len = state.get_lm(L)
+    caxes = utils.sph2cart(q_colat, q_lon)
     N = caxes.shape[0]
-    nlm = state.caxes_to_nlm(caxes, np.ones(N)/N, L) # equal weights
+    if weights is None: weights = np.ones(N)/N
+    nlm = state.caxes_to_nlm(caxes, weights, L) # equal weights
 
     ### Rotated frame 
        
@@ -115,46 +124,51 @@ def load_sample(fname, expr, Ilam1=None):
     #m_colat = 0 # debug: only horiz rotation
 
     # True nlm array from which spectral coefs are derived for correlation        
-    print('- old m vector colat, lon = %.1f, %.1f (deg.) '%(np.rad2deg(m_colat), np.rad2deg(m_lon)))
+    print('- old m: colat, lon = %.1f, %.1f (deg.) '%(np.rad2deg(m_colat), np.rad2deg(m_lon)))
     nlmr = state.rotate_nlm(nlm, 0, -m_lon)    # rotation is the composition of two rotations 
     nlmr = state.rotate_nlm(nlmr, -m_colat, 0) # ... second rotation
 
     # verify that rotated a2 frame has m vertical
-    (mnew_colat, mnew_lon, mnew) = get_m_angles(moments.a2(nlmr))
-    print('- new m vector colat, lon = %.1f, %.1f (deg.) '%(np.rad2deg(mnew_colat), np.rad2deg(mnew_lon)))
-    print('- new m vector = (%.2e, %.2e, %.2e)'%(mnew[0],mnew[1],mnew[2]))
+    (mr_colat, mr_lon, mr) = get_m_angles(moments.a2(nlmr))
+    print('- new m: colat, lon = %.1f, %.1f (deg.) '%(np.rad2deg(mr_colat), np.rad2deg(mr_lon)))
+    print('- new m: components = [%.2e, %.2e, %.2e]'%(mr[0],mr[1],mr[2]))
     
     # Determine c-axes lat+lon in rotated frame
     Ry = Rotation.from_euler('y', -m_colat).as_matrix()
     Rz = Rotation.from_euler('z', -m_lon).as_matrix()
     caxes = np.array([np.einsum('ij,jk,k',Ry,Rz,c) for c in caxes])
-    qlatr, qcolatr, qlonr = utils.cart2sph(caxes)
+    q_latr, q_colatr, q_lonr = utils.cart2sph(caxes)
+
+    print('...done!')
 
     ### Return 
     
-    q  = (qlat, qcolat, qlon)
-    qr = (qlatr, qcolatr, qlonr)
-    m  = (utils.colat2lat(m_colat), m_colat, m_lon)
-    mew = (utils.colat2lat(mnew_colat), mnew_colat, mnew_lon)
-    return (q, qr, m, mnew, caxes, nlm, nlmr, lm)
+    q  = (q_lat,  q_colat,  q_lon)
+    qr = (q_latr, q_colatr, q_lonr)
+    m  = (utils.colat2lat(m_colat),  m_colat,  m_lon)
+    mr = (utils.colat2lat(mr_colat), mr_colat, mr_lon)
+    return (q,qr, m,mr, caxes, nlm,nlmr, lm)
+    
     
 ### For ice only 
 
-def load_ice_experiment(expr, hatnorm=True, verbose=False):
+def load_ice_experiment(expr, use_rotated=False, normalize=True, verbose=False):
     fcorr = "observed-states/%s.p"%(expr['path']) 
     if verbose: print('=== Loading correlations: %s ==='%(fcorr))
-    corr = pickle.load(open(fcorr, "rb"))
-    cnorm = sfconst.snorm if hatnorm else 1
-    for f in ('n20','n40','n60'): corr[f] = np.array(corr[f])/cnorm # normalization
-    return corr
-    
+    dd = pickle.load(open(fcorr, "rb"))
+    nlm = dd['nlm_rot' if use_rotated else 'nlm']
+    cnorm = sfc.snorm if normalize else 1
+    nl0 = ( nlm[:,sfc.I20]/cnorm, nlm[:,sfc.I40]/cnorm, nlm[:,sfc.I60]/cnorm )
+    return nlm, np.real(nl0), dd['fname']
+
 ### For olivine only
 
-def load_olivine_experiment(expr, hatnorm=True, verbose=False):
+def load_olivine_experiment(expr, state='nlmr',hatnorm=True, verbose=False):
     fcorr = "observed-states/%s.p"%(expr['path']) 
     if verbose: print('=== Loading correlations: %s ==='%(fcorr))
-    corr = pickle.load(open(fcorr, "rb"))
-    cnorm = sfconst.snorm if hatnorm else 1
+    dd = pickle.load(open(fcorr, "rb"))
+    corr = nlm_to_nl0(dd[state])
+    cnorm = sfc.snorm if hatnorm else 1
     for f in ('n20','n40','n60'): corr[f] = np.array(corr[f])/cnorm
     for f in ('b20','b40','b60'): corr[f] = np.array(corr[f])/cnorm
     return corr
