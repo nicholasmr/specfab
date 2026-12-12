@@ -1,7 +1,7 @@
 # N. M. Rathmann <rathmann@nbi.ku.dk>, 2023-
 
 """
-Effective grain parameters
+MODEL PARAMETERS FOR FABRIC DYNAMICS, MICROMECHANICS, ETC.
 """
 
 ice = {
@@ -27,8 +27,14 @@ ice = {
     },
     'density': 917, # kg/m^3
     'DDRX' : {
-        'L23_lab': (1.91e7, 3.36e4), # A,Q (Lilien et al., 2023)
-        'L23_EDC': (4.30e7, 3.36e4)  # A,Q (Lilien et al., 2023)
+        'R21'    : (0.176, 6.09),    # m, b (Richards et al., 2021)
+        'L23_lab': (1.91e7, 3.36e4), # A, Q (Lilien et al., 2023)
+        'L23_EDC': (4.30e7, 3.36e4)  # A, Q (Lilien et al., 2023)
+    },
+    'CDRX' : {
+        'R21'    : (0.001, 0.21), # m, b (Richards et al., 2021)
+        'R23'    : (0.25 * 0.001, 0.25 * 0.21), # m, b (Richards et al., 2023)
+        'L23_lab': (0.001, 0.21), # m, b (Lilien et al., 2023)
     },
 }
 

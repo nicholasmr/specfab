@@ -6,7 +6,7 @@ Commonly used routines
 
 #import copy, sys, os, code # code.interact(local=locals())
 import numpy as np
-from . import constants as sfconst, state, moments, viscoplastic, parameters, golf
+from . import constants as sfconst, state, moments, viscoplastic, parameters as sfp, golf
 import matplotlib.pyplot as plt
 import matplotlib.colors
 
@@ -371,7 +371,7 @@ class StateSpace():
                        self.MASK[ii,jj,-1]   = np.exp(-d**expo/(1.75*var))
 
 
-    def plot_E_CAFFE(self, ax, grain_params=parameters.ice['viscoplastic']['CAFFE'], 
+    def plot_E_CAFFE(self, ax, grain_params=sfp.ice['viscoplastic']['CAFFE'], 
         levels=[0.101,0.2,1,3], linewidths=0.75, linestyles=':', colors='k', alpha=0.7, zorder=10, fontsize=None, **kwargs):
 
         ### Get map
@@ -415,26 +415,33 @@ class StateSpace():
         return (Ezz, Exz)
     
 #-------------------------
-# RATE FACTORS
+# PROCESS RATE FACTORS
 #-------------------------
-    
-### ICE ###
 
-def Gamma0_exp(ugrad, T, A, Q):
-    """
-    DDRX rate factor as temperature-activation function
-    """
-    R = 8.314 # gas constant (J/mol*K)
+def effstrainrate(ugrad):
+    if ugrad is None: return 1
     D = (ugrad + ugrad.T)/2
-    epsE = np.sqrt(np.einsum('ij,ji',D,D)/2)
-    Gamma0 = epsE * A * np.exp(-Q/(R*T))
-    return Gamma0
-    
-def Gamma0_Lilien23_lab(ugrad, T, T0=273.15):
-    # DDRX rate factor from lab experiments (Lilien et al., 2023)
-    return Gamma0_exp(ugrad, T+T0, *parameters.ice['DDRX']['L23_lab'])
+    return np.sqrt(np.einsum('ij,ji',D,D)/2) # eps_e = sqrt(D:D/2)
 
-def Gamma0_Lilien23_EDC(ugrad, T, T0=273.15):
-    # DDRX rate factor from EDC ice-core calibration (Lilien et al., 2023)
-    return Gamma0_exp(ugrad, T+T0, *parameters.ice['DDRX']['L23_EDC'])
+def ArrheniusActivation(T, A,Q):
+    ### Arrhenius temperature-activation function
+    R = 8.314 # gas constant (J/mol*K)
+    return A * np.exp(-Q/(R*T))
+    
+def LinearActivation(T, m,b):
+    ### Linear temperature-activation function
+    return m*T + b
+
+"""
+Richards et al. (2021) showed that DDRX and CDRX are to a good approximation independent of strain-rate magnitude.
+-> This is fulfilled if the DDRX and CDRX rate factors are proportinal to the effective strain rate.
+"""
+
+def  Gamma0_Lilien23_EDC(ugrad, T, T0=273.15): return effstrainrate(ugrad) * ArrheniusActivation(T+T0, *sfp.ice['DDRX']['L23_EDC'])
+def  Gamma0_Lilien23_lab(ugrad, T, T0=273.15): return effstrainrate(ugrad) * ArrheniusActivation(T+T0, *sfp.ice['DDRX']['L23_lab'])
+def Lambda0_Lilien23(    ugrad, T, T0=273.15): return effstrainrate(ugrad) * LinearActivation(   T,    *sfp.ice['CDRX']['L23'])
+
+def  Gamma0_Richards21(ugrad, T, T0=273.15): return effstrainrate(ugrad) * LinearActivation(T, *sfp.ice['DDRX']['R21'])
+def Lambda0_Richards21(ugrad, T, T0=273.15): return effstrainrate(ugrad) * LinearActivation(T, *sfp.ice['CDRX']['R21'])
+def Lambda0_Richards23(ugrad, T, T0=273.15): return effstrainrate(ugrad) * LinearActivation(T, *sfp.ice['CDRX']['R23'])
 

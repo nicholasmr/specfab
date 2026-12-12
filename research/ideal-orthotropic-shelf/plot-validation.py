@@ -74,7 +74,7 @@ cpo.initialize() # isotropic by default when no arguments passed
 cpo.set_isotropic_BCs([DOM_ID__IN,]) # set isotropic on inflow/divide boundaries
 
 if   fabric.fabdyn == 'LROT': Gamma0 = None
-elif fabric.fabdyn == 'DDRX': Gamma0 = cpo.Arrhenius(u_true, model.rheology.T, *cpo.AQ_DDRX__L23_lab)
+elif fabric.fabdyn == 'DDRX': Gamma0 = cpo.ArrheniusActivation(u_true, model.rheology.T, *cpo.AQ_DDRX__L23_lab)
 S = sym(grad(u_true)) # assumes strain-rate and stress tensor are approximately coaxial
 cpo.solvesteady(u_true, S, iota=+1, Gamma0=Gamma0, LROT_guess=True, pcont=[0.05, 0.1, 0.5, 1])  
 pfJ_inferred = model.mesh.vertexvals_on_Q(cpo.pfJ()) 

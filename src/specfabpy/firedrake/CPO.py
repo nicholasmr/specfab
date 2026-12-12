@@ -360,12 +360,16 @@ class CPO():
         return F
 
 
-    def Arrhenius(self, u, T, A, Q):
+    def ArrheniusActivation(self, u, T, A, Q):
         R = Constant(8.314) # gas constant (J/mol*K)
         D = sym(grad(u))
         epsE = sqrt(inner(D,D)/2)
         return project(epsE*Constant(A)*exp(-Constant(Q)/(R*T)), self.R)
 
+    def LinearActivation(self, u, T, m, b):
+        D = sym(grad(u))
+        epsE = sqrt(inner(D,D)/2)
+        return project(epsE*(Constant(m)*T+Constant(b)), self.R)
 
     """
     HELPERS

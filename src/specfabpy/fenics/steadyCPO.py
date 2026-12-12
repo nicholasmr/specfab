@@ -235,14 +235,14 @@ class steadyCPO():
         
         problem.setdefault("T",       None) 
         problem.setdefault("AQ_DDRX", None) 
-        problem.setdefault("AQ_CDRX", None)
+        problem.setdefault("mb_CDRX", None)
             
         isNLIN = (problem['T'] is not None) and (problem['AQ_DDRX'] is not None) and (numerics['pcont'] is not None)
         
         print(tabulate([['Processes',    'LROT+ADVEC' if not isNLIN else 'LROT+DDRX+ADVEC'], 
                         ['T (temp.)',    problem['T'] if problem['T'] is not None else '---'], 
                         ['A,Q (DDRX)',   ','.join(['%.2e'%(_) for _ in problem['AQ_DDRX']]) if problem['AQ_DDRX'] is not None else '---'], 
-                        ['A,Q (CDRX)',   ','.join(['%.2e'%(_) for _ in problem['AQ_CDRX']]) if problem['AQ_CDRX'] is not None else '---'], 
+                        ['m,b (CDRX)',   ','.join(['%.2e'%(_) for _ in problem['mb_CDRX']]) if problem['mb_CDRX'] is not None else '---'], 
                         SEPARATING_LINE,
                         ['Model plane',    numerics['modelplane']],
                         ['L',              numerics['L']],
@@ -273,8 +273,8 @@ class steadyCPO():
         ### Solve steady SSA problem
 
         S = sym(grad(u)) # approximation strain rate tensor (D) as coaxial to stress tensor (S)        
-        Gamma0  = self.fab.Arrhenius(u, problem['T']+273.15, *problem['AQ_DDRX']) if (problem['AQ_DDRX'] is not None) else None
-        Lambda0 = self.fab.Arrhenius(u, problem['T']+273.15, *problem['AQ_CDRX']) if (problem['AQ_CDRX'] is not None) else None
+        Gamma0  = self.fab.ArrheniusActivation(u, problem['T']+273.15, *problem['AQ_DDRX']) if (problem['AQ_DDRX'] is not None) else None
+        Lambda0 = self.fab.LinearActivation(   u, problem['T']+273.15, *problem['mb_CDRX']) if (problem['mb_CDRX'] is not None) else None
         self.fab.solvesteady(u, S, iota=1, Gamma0=Gamma0, Lambda0=Lambda0, \
             pcont=numerics['pcont'], realreg_nu_mul=numerics['realreg_nu_mul'], LROT_guess=True)
         

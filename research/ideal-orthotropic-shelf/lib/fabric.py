@@ -30,6 +30,6 @@ class Fabric(IceFabric):
         self.set_isotropic_BCs([DOM_ID__IN,]) # isotropic CPO on inflow boundary
 
     def evolve(self, u, S, T, dt, *args, **kwargs):
-        Gamma0 = None if self.fabdyn == 'LROT' else self.Arrhenius(u, T, *self.AQ_DDRX__L23_lab)
+        Gamma0 = None if self.fabdyn == 'LROT' else self.ArrheniusActivation(u, T, *self.AQ_DDRX__L23_lab)
         super().evolve(u, S, dt, iota=+1, Gamma0=Gamma0) # updates fabric state vector (and calls update_aux)
 
