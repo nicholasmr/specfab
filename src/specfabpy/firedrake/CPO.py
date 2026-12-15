@@ -363,12 +363,13 @@ class CPO():
     def ArrheniusActivation(self, u, T, A, Q):
         R = Constant(8.314) # gas constant (J/mol*K)
         D = sym(grad(u))
-        epsE = sqrt(inner(D,D)/2)
+        epsE = sqrt((inner(D,D) + tr(D)**2)/2) # tr(D)**2 is the out-of-plane strain rate (incompressibility), as in mat3d()
+        T += 273.15 # deg C -> deg K
         return project(epsE*Constant(A)*exp(-Constant(Q)/(R*T)), self.R)
 
     def LinearActivation(self, u, T, m, b):
         D = sym(grad(u))
-        epsE = sqrt(inner(D,D)/2)
+        epsE = sqrt((inner(D,D) + tr(D)**2)/2) # tr(D)**2 is the out-of-plane strain rate (incompressibility), as in mat3d()
         return project(epsE*(Constant(m)*T+Constant(b)), self.R)
 
     """

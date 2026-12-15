@@ -42,7 +42,8 @@ class MomentumBalance():
         if self.rheology.n==2: Eadj = 1e5
         if self.rheology.n==3: Eadj = 1
         if self.rheology.n==4: Eadj = 8e-5
-        self.A0 = interpolate(Constant(Eadj * self.rheology.A(self.rheology.T)), self.Q) # done this way only because temperature is assumed constant 
+        T = self.rheology.T+273.15 # in deg. K
+        self.A0 = interpolate(Constant(Eadj * self.rheology.A(T)), self.Q) # done this way only because temperature is assumed constant 
         
     def set_fabric(self, fabric): self.fabric = fabric
     def set_geometry(self, h, s): self.h, self.s = h, s

@@ -9,6 +9,7 @@ lami            : eigenvalues of a2
 mi              : fabric principal directions {m1,m2,m3} (eigenvectors of a2)
 Ei              : directional enhancement factors w.r.t. some frame {e1,e2,e3}, e.g. {m1,m2,m3}
 realreg_nu      : real-space stabilization (multiplicative constant of real-space Laplacian)
+theta           : time weighting of advection in transient problems, theta=1 => backward Euler (smears fabric fronts), theta=0.5 => Crank-Nicolson
 orireg_nu_mul   : multiplier of orientation-space regularization magnitude
 iota            : plastic spin free parameter, iota=1 => deck-of-cards behavior
 Gamma0          : DDRX rate factor so that Gamma=Gamma0*(D-<D>), where D is the deformability
@@ -30,7 +31,7 @@ class CPO():
 
     def __init__(self, mesh, boundaries, L=8, modelplane='xz', ds=None, nvec=None, 
             realreg_nu=1e-3, realreg_type='uniform', realreg_nu_min=0, 
-            orireg_nu_mul=1, orireg_alt=None, 
+            orireg_nu_mul=1, orireg_alt=None, theta=0.5, 
             kw_project=dict(), **kwargs
         ):
 
@@ -62,6 +63,11 @@ class CPO():
         self.realreg_type   = realreg_type   # "uniform" (constant laplacian prefactor) or "local" (spatially-varying laplacian prefactor depending on cell size and velocity magnitude)
         self.realreg_nu     = realreg_nu     # magnitude of laplacian prefactor (strength of R^3 regularization)
         self.realreg_nu_min = realreg_nu_min # small floor used only for the "local" regularization type; this is the value when velocities are zero
+
+        ### Time stepping
+        # only advection is theta-weighted; backward Euler (theta=1) acts as a real-space diffusion of magnitude |u|^2*dt/2
+        
+        self.theta = theta # keep |u|*dt below the element size if theta=0.5
 
         ### Regularization: orientation space (S^2)
         # specfab provides a recommended regularization operator (M_REG), which is a optimized hyper-laplacian diffusion for a given truncation L
@@ -339,7 +345,8 @@ class CPO():
      
             R = [-rate[ii] for ii in self.srng]
             if not STEADY: R = [R[ii] + (s[ii]-self.s0[ii])/Constant(dt) for ii in self.srng]
-            if ADVEC:      R = [R[ii] + dot(u, grad(s[ii])) for ii in self.srng]
+            sadv = sr if STEADY else Constant(self.theta)*sr + Constant(1-self.theta)*self.s0 # advected state
+            if ADVEC: R = [R[ii] + dot(u, grad(sadv[ii])) for ii in self.srng]
      
             ### Weak form
      
@@ -406,13 +413,14 @@ class CPO():
     def ArrheniusActivation(self, u, T, A, Q):
         R = Constant(8.314) # gas constant (J/mol*K)
         D = sym(grad(u))
-        epsE = sqrt(inner(D,D)/2)
-        return project(epsE*Constant(A)*exp(-Constant(Q)/(R*T)), self.R)
+        epsE = sqrt((inner(D,D) + tr(D)**2)/2) # tr(D)**2 is the out-of-plane strain rate (incompressibility), as in mat3d()
+        T += 273.15 # deg C -> deg K
+        return project(epsE*Constant(A)*exp(-Constant(Q)/(R*T)), self.R) # T is deg. K
         
     def LinearActivation(self, u, T, m, b):
         D = sym(grad(u))
-        epsE = sqrt(inner(D,D)/2)
-        return project(epsE*(Constant(m)*T+Constant(b)), self.R)
+        epsE = sqrt((inner(D,D) + tr(D)**2)/2) # tr(D)**2 is the out-of-plane strain rate (incompressibility), as in mat3d()
+        return project(epsE*(Constant(m)*T+Constant(b)), self.R) # T is deg. C
         
     """
     HELPERS

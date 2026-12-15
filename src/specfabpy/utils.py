@@ -427,11 +427,14 @@ def effstrainrate(ugrad):
  
 def ArrheniusActivation(T, A,Q):
     ### Arrhenius temperature-activation function
+    # Temperature is in deg. C
     R = 8.314 # gas constant (J/mol*K)
+    T += 273.15 # deg C -> deg K
     return A * np.exp(-Q/(R*T))
     
 def LinearActivation(T, m,b):
     ### Linear temperature-activation function, clipped at zero (rates cannot be negative)
+    # Temperature is in deg. C
     return np.maximum(m*np.asarray(T) + b, 0)
 
 """
@@ -439,11 +442,11 @@ Richards et al. (2021) showed that DDRX and CDRX are to a good approximation ind
 -> This is fulfilled if the DDRX and CDRX rate factors are proportinal to the effective strain rate.
 """
 
-def  Gamma0_Lilien23_EDC(ugrad, T, T0=273.15): return effstrainrate(ugrad) * ArrheniusActivation(T+T0, *sfp.ice['DDRX']['L23_EDC'])
-def  Gamma0_Lilien23_lab(ugrad, T, T0=273.15): return effstrainrate(ugrad) * ArrheniusActivation(T+T0, *sfp.ice['DDRX']['L23_lab'])
-def Lambda0_Lilien23(    ugrad, T, T0=273.15): return effstrainrate(ugrad) * LinearActivation(   T,    *sfp.ice['CDRX']['L23_lab'])
+def  Gamma0_Lilien23_EDC(ugrad, T): return effstrainrate(ugrad) * ArrheniusActivation(T, *sfp.ice['DDRX']['L23_EDC'])
+def  Gamma0_Lilien23_lab(ugrad, T): return effstrainrate(ugrad) * ArrheniusActivation(T, *sfp.ice['DDRX']['L23_lab'])
+def Lambda0_Lilien23(    ugrad, T): return effstrainrate(ugrad) * LinearActivation(   T, *sfp.ice['CDRX']['L23_lab'])
 
-def  Gamma0_Richards21(ugrad, T, T0=273.15): return effstrainrate(ugrad) * LinearActivation(T, *sfp.ice['DDRX']['R21'])
-def Lambda0_Richards21(ugrad, T, T0=273.15): return effstrainrate(ugrad) * LinearActivation(T, *sfp.ice['CDRX']['R21'])
-def Lambda0_Richards23(ugrad, T, T0=273.15): return effstrainrate(ugrad) * LinearActivation(T, *sfp.ice['CDRX']['R23'])
+def  Gamma0_Richards21(ugrad, T): return effstrainrate(ugrad) * LinearActivation(T, *sfp.ice['DDRX']['R21'])
+def Lambda0_Richards21(ugrad, T): return effstrainrate(ugrad) * LinearActivation(T, *sfp.ice['CDRX']['R21'])
+def Lambda0_Richards23(ugrad, T): return effstrainrate(ugrad) * LinearActivation(T, *sfp.ice['CDRX']['R23'])
 

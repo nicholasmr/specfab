@@ -24,7 +24,7 @@ class Config():
 
     rheology = 'Orthotropic' # supported: "Isotropic", "Orthotropic"
     n        = 3             # flow exponent
-    T        = -15 + 273.15  # isothermal temperature (deg. K)
+    T        = -15           # isothermal temperature (deg. C)
 
     def kwargs_rheo(self): 
         return dict(rheology=self.rheology, n=self.n, T=self.T, )

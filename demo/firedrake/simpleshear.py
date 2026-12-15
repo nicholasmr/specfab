@@ -71,7 +71,7 @@ dt = 2*dt_CFL # more aggresive time-stepping than CFL
 
 fabric = IceFabric(mesh, boundaries, **kw_num) # initializes as isotropic fabric field
 fabric.set_isotropic_BCs((1,)) # isotropic ice incoming from left-hand boundary, remaining boundaries are free (no fabric fluxes)
-Gamma0 = fabric.ArrheniusActivation(u,Tice +273.15, *fabric.AQ_DDRX__L23_EDC) if ENABLE_DDRX else None
+Gamma0 = fabric.ArrheniusActivation(u,Tice, *fabric.AQ_DDRX__L23_EDC) if ENABLE_DDRX else None
 
 """
 Solve for steady state

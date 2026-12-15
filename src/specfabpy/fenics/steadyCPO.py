@@ -273,8 +273,8 @@ class steadyCPO():
         ### Solve steady SSA problem
 
         S = sym(grad(u)) # approximation strain rate tensor (D) as coaxial to stress tensor (S)        
-        Gamma0  = self.fab.ArrheniusActivation(u, problem['T']+273.15, *problem['AQ_DDRX']) if (problem['AQ_DDRX'] is not None) else None
-        Lambda0 = self.fab.LinearActivation(   u, problem['T']+273.15, *problem['mb_CDRX']) if (problem['mb_CDRX'] is not None) else None
+        Gamma0  = self.fab.ArrheniusActivation(u, problem['T'], *problem['AQ_DDRX']) if (problem['AQ_DDRX'] is not None) else None
+        Lambda0 = self.fab.LinearActivation(   u, problem['T'], *problem['mb_CDRX']) if (problem['mb_CDRX'] is not None) else None
         self.fab.solvesteady(u, S, iota=1, Gamma0=Gamma0, Lambda0=Lambda0, \
             pcont=numerics['pcont'], realreg_nu_mul=numerics['realreg_nu_mul'], LROT_guess=True)
         

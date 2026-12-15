@@ -1,7 +1,7 @@
 # N. M. Rathmann <rathmann@nbi.ku.dk>, 2026-
 
 """
-Steady SSA fabric memory solver for ice
+SSA fabric memory solver for ice
 
 Solves for the Damkohler number Da (accumulated effective strain in units of the adjustment strain, i.e. the number of memory e-foldings since inflow)
 and the age A (time since inflow), which share the same transport operator:
@@ -12,6 +12,8 @@ and the age A (time since inflow), which share the same transport operator:
 where u is the horizontal velocity, epsE the SSA effective strain rate, and estar the adjustment strain calculated node-wise by memory.adjstrain().
 Accumulation/accretion dilution terms are neglected in both.
 Discretized with CG1 elements and SUPG stabilization (plus optional isotropic diffusion), with Da and A prescribed on inflow boundaries.
+
+The predicted memory can be tested against the fabric itself by solving for the response to a change of inflow fabric, see solve_fabric_fem().
 """
 
 import pickle
@@ -19,8 +21,9 @@ import numpy as np
 from tabulate import tabulate, SEPARATING_LINE
 import matplotlib.pyplot as plt
 from dolfin import *
+from .ice import IceFabric
 from .steadyCPO import steadyCPO
-from .. import memory, state, utils
+from .. import memory, reducedrep, state, utils
 
 class Memory(steadyCPO):
 
@@ -135,6 +138,66 @@ class Memory(steadyCPO):
         solve(a == L, F, [DirichletBC(Q, Constant(val), boundaries, bcid) for (bcid, val) in bcs])
         return F
 
+    def solve_fabric_fem(self, mesh, boundaries, Q, u, nlm_old, nlm_new, times, problem, numerics):
+
+        """
+        Solve for the SSA fabric response to a change of inflow fabric at t = 0, given the steady horizontal velocity u (m/s), using IceFabric
+        The initial state (t = 0) is the steady state for the inflow fabric nlm_old, and the inflow fabric is nlm_new for t > 0
+
+        nlm_old, nlm_new : inflow fabrics on the boundaries in bcs, given in the xz model frame (y vertical) and real in reduced form (mirror symmetric about the xz plane)
+                           nlm_new may be a function of time (yr) for a gradual change of inflow fabric
+        times            : output times (yr) in increasing order, rounded to the nearest time step; np.inf gives the steady state for nlm_new
+        problem          : T, Gamma0, Lambda0, bcs as for solve_fem() (only the boundary ids in bcs are used)
+        numerics         : L, dt (time step, yr), and any IceFabric option such as realreg_nu and theta
+
+        Returns fabric states nlm (time, node, coef) at Q dofs
+        """
+
+        self.set_defaults(problem, numerics)
+        dt = numerics['dt']
+        self.fab = IceFabric(mesh, boundaries, **numerics)
+        self.fab.update_aux_elebased = False # not needed here
+        dofs = vertex_to_dof_map(self.fab.R)[dof_to_vertex_map(Q)] # fab.R dof for each Q dof
+
+        ### Rate factors (1/s) and stress
+
+        T = np.broadcast_to(problem['T'], (Q.dim(),)).astype(float)
+        def ratefactor(f):
+            F = Function(Q)
+            F.vector()[:] = np.broadcast_to(f(T), T.shape)
+            return self.fab.LinearActivation(u, F, 1, 0) if np.any(F.vector()[:] > 0) else None # epsE*f(T)
+        kw = dict(iota=1, Gamma0=ratefactor(problem['Gamma0']), Lambda0=ratefactor(problem['Lambda0']))
+        S = sym(grad(u)) # stress is assumed coaxial to the strain rate (only its geometry matters)
+
+        ### Solve
+
+        def set_inflow(nlm):
+            rnlm = reducedrep.nlm_to_rnlm(nlm, self.fab.rnlm_len)
+            if np.amax(np.abs(np.imag(rnlm))) > 1e-10: raise ValueError('solve_fabric_fem(): inflow fabric must be mirror symmetric about the xz plane')
+            bcids = [bcid for (bcid, _) in problem['bcs']]
+            self.fab.set_BCs([Constant(np.real(rnlm))]*len(bcids), [Constant(0*np.real(rnlm))]*len(bcids), bcids)
+
+        nlm_in = nlm_new if callable(nlm_new) else (lambda t: nlm_new)
+        print('*** Solving for steady state before change of inflow fabric')
+        set_inflow(nlm_old)
+        self.fab.solvesteady(u, S, LROT_guess=True, **kw)
+
+        sols, nn = [], 0 # nn is the number of time steps taken
+        for t in times:
+            if np.isinf(t):
+                print('*** Solving for steady state after change of inflow fabric')
+                set_inflow(nlm_in(t))
+                self.fab.solvesteady(u, S, LROT_guess=True, **kw)
+            else:
+                print('*** Time stepping to t = %.1f yr with dt = %.2f yr'%(t, dt))
+                while nn < np.rint(t/dt):
+                    nn += 1
+                    set_inflow(nlm_in(nn*dt))
+                    self.fab.evolve(u, S, dt*self.ms2myr, **kw) # dt in seconds
+            sols += [self.fab.nlm_np[dofs]]
+
+        return np.array(sols)
+
     def set_defaults(self, problem, numerics):
 
         problem.setdefault('name',    'memory')
@@ -148,6 +211,7 @@ class Memory(steadyCPO):
         numerics.setdefault('nu',      0)
         numerics.setdefault('umin',    1e-3/self.ms2myr) # 1 mm/yr
         numerics.setdefault('epsEmin', 1e-8/self.ms2myr) # 1e-8 1/yr
+        numerics.setdefault('dt',      1) # yr
 
     def adjstrain(self, Q, u, problem, numerics, nchunk=1000):
 
