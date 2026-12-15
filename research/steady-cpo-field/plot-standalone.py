@@ -13,7 +13,7 @@ from matplotlib.lines import Line2D
 from mpl_toolkits.axes_grid1 import make_axes_locatable
 from scipy.interpolate import griddata
 
-ms2myr = 3.17098e+8
+ms2myr = 3.154e+7
 m2km = 1e-3
 mapscale = m2km # x and y axis scale
 

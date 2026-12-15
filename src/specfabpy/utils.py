@@ -419,18 +419,20 @@ class StateSpace():
 #-------------------------
 
 def effstrainrate(ugrad):
+    ### Effective strain rate eps_e = sqrt(D:D/2) of ugrad(3,3) or ugrad(...,3,3)
     if ugrad is None: return 1
-    D = (ugrad + ugrad.T)/2
-    return np.sqrt(np.einsum('ij,ji',D,D)/2) # eps_e = sqrt(D:D/2)
-
+    ugrad = np.asarray(ugrad)
+    D = (ugrad + np.swapaxes(ugrad,-1,-2))/2
+    return np.sqrt(np.einsum('...ij,...ij',D,D)/2)
+ 
 def ArrheniusActivation(T, A,Q):
     ### Arrhenius temperature-activation function
     R = 8.314 # gas constant (J/mol*K)
     return A * np.exp(-Q/(R*T))
     
 def LinearActivation(T, m,b):
-    ### Linear temperature-activation function
-    return m*T + b
+    ### Linear temperature-activation function, clipped at zero (rates cannot be negative)
+    return np.maximum(m*np.asarray(T) + b, 0)
 
 """
 Richards et al. (2021) showed that DDRX and CDRX are to a good approximation independent of strain-rate magnitude.
@@ -439,7 +441,7 @@ Richards et al. (2021) showed that DDRX and CDRX are to a good approximation ind
 
 def  Gamma0_Lilien23_EDC(ugrad, T, T0=273.15): return effstrainrate(ugrad) * ArrheniusActivation(T+T0, *sfp.ice['DDRX']['L23_EDC'])
 def  Gamma0_Lilien23_lab(ugrad, T, T0=273.15): return effstrainrate(ugrad) * ArrheniusActivation(T+T0, *sfp.ice['DDRX']['L23_lab'])
-def Lambda0_Lilien23(    ugrad, T, T0=273.15): return effstrainrate(ugrad) * LinearActivation(   T,    *sfp.ice['CDRX']['L23'])
+def Lambda0_Lilien23(    ugrad, T, T0=273.15): return effstrainrate(ugrad) * LinearActivation(   T,    *sfp.ice['CDRX']['L23_lab'])
 
 def  Gamma0_Richards21(ugrad, T, T0=273.15): return effstrainrate(ugrad) * LinearActivation(T, *sfp.ice['DDRX']['R21'])
 def Lambda0_Richards21(ugrad, T, T0=273.15): return effstrainrate(ugrad) * LinearActivation(T, *sfp.ice['CDRX']['R21'])

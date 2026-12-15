@@ -11,6 +11,7 @@ module specfab
 !    use reducedrep
     use moments
     use dynamics
+    use memory
     use kinematics
     use viscoplastic
     use elastic

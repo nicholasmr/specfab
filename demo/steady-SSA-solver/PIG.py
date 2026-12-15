@@ -92,7 +92,7 @@ from matplotlib import rc
 rc('font',**{'family':'serif','serif':['Palatino']})
 rc('text', usetex=True)
 
-ms2myr = 3.17098e+8
+ms2myr = 3.154e+7
 m2km = 1e-3
 mapscale = m2km # x and y axis scale
 

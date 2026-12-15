@@ -28,6 +28,7 @@ STATE=state
 MOMENTS=moments
 KINEMATICS=kinematics
 DYNAMICS=dynamics
+MEMORY=memory
 VISCOPLASTIC=viscoplastic
 ELASTIC=elastic
 WAVEPROP=waveprop
@@ -36,7 +37,7 @@ GOLF=golf
 ### Lists
 
 DEPLESS=$(CONSTANTS).o $(TENPROD).o $(IRREP).o
-WITHDEPS=$(STATE).o $(REDUCED).o $(MOMENTS).o $(KINEMATICS).o $(DYNAMICS).o $(VISCOPLASTIC).o $(ELASTIC).o $(WAVEPROP).o $(GOLF).o
+WITHDEPS=$(STATE).o $(REDUCED).o $(MOMENTS).o $(KINEMATICS).o $(DYNAMICS).o $(VISCOPLASTIC).o $(ELASTIC).o $(WAVEPROP).o $(GOLF).o $(MEMORY).o
 
 OBJCORE=$(DEPLESS) $(WITHDEPS)
 SRCCORE=$(OBJCORE:.o=.f90)
@@ -69,7 +70,7 @@ icepack: specfabpy
 ### Python interface (f2py)
 
 # Fortran modules (non-private parts) exposed in the python package specfabpy
-PYMODS=$(CONSTANTS) $(IRREP) $(STATE) $(MOMENTS) $(DYNAMICS) $(KINEMATICS) $(VISCOPLASTIC) $(ELASTIC) $(WAVEPROP) $(TENPROD) $(REDUCED) $(GOLF)
+PYMODS=$(CONSTANTS) $(IRREP) $(STATE) $(MOMENTS) $(DYNAMICS) $(KINEMATICS) $(VISCOPLASTIC) $(ELASTIC) $(WAVEPROP) $(TENPROD) $(REDUCED) $(MEMORY) $(GOLF)
 
 # Routines tagged "! nopy" on their function/subroutine line (src/*.f90, no subdirectories) are not wrapped by f2py
 F2PYSKIP := $(shell awk 'tolower($$0) ~ /^[ \t]*([a-z0-9_(),=* \t]*[ \t])?(function|subroutine)[ \t]+[a-z0-9_]+/ && tolower($$0) !~ /^[ \t]*end/ && tolower($$0) ~ /![ \t]*nopy([^a-z0-9_]|$$)/ { l = tolower($$0); match(l, /(function|subroutine)[ \t]+[a-z0-9_]+/); s = substr($$0, RSTART, RLENGTH); sub(/^[A-Za-z]+[ \t]+/, "", s); print s }' *.f90)
@@ -149,6 +150,9 @@ $(KINEMATICS).o: $(KINEMATICS).f90 $(CONSTANTS).o $(TENPROD).o $(IRREP).o
 	$(COMPILER) $(OPTS) -c $<
 
 $(DYNAMICS).o: $(DYNAMICS).f90 $(CONSTANTS).o $(TENPROD).o $(STATE).o
+	$(COMPILER) $(OPTS) -c $<
+	
+$(MEMORY).o: $(MEMORY).f90 $(CONSTANTS).o $(STATE).o $(DYNAMICS).o $(REDUCED).o
 	$(COMPILER) $(OPTS) -c $<
 	
 $(VISCOPLASTIC).o: $(VISCOPLASTIC).f90 $(CONSTANTS).o $(TENPROD).o $(IRREP).o $(MOMENTS).o 

@@ -25,7 +25,7 @@ class steadyCPO():
     uxname, uyname = 'VX', 'VY'
     xuname, yuname = 'x', 'y'
 
-    ms2myr = 3.17098e+8 # m/s to m/yr
+    ms2myr = 3.154e+7 # m/s to m/yr
     m2km = 1e-3 # m to km
 
     bc_isotropic  = 0
