@@ -57,7 +57,7 @@ class FlowModel():
         ### Print setup
         if verbose:
             from tabulate import tabulate
-            print(tabulate([['Rheology', self.rheology.rheology], ['nglen', self.rheology.n], ['T (deg. C)', self.rheology.T-273.15], \
+            print(tabulate([['Rheology', self.rheology.rheology], ['nglen', self.rheology.n], ['T (deg. C)', self.rheology.T], \
                             ['Fabric dynamics', self.momentum.fabric.fabdyn], ['Fabric symm. frame', self.momentum.fabric.symframe], \
                             ['Fabric model plane', self.momentum.fabric.modelplane], ['L', self.momentum.fabric.L], \
                             ['alpha', self.momentum.fabric.alpha], ['Eij_grain', self.momentum.fabric.Eij_grain]

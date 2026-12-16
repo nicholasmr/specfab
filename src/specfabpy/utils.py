@@ -429,8 +429,7 @@ def ArrheniusActivation(T, A,Q):
     ### Arrhenius temperature-activation function
     # Temperature is in deg. C
     R = 8.314 # gas constant (J/mol*K)
-    T += 273.15 # deg C -> deg K
-    return A * np.exp(-Q/(R*T))
+    return A * np.exp(-Q/(R*(T + 273.15))) # T is deg. C
     
 def LinearActivation(T, m,b):
     ### Linear temperature-activation function, clipped at zero (rates cannot be negative)

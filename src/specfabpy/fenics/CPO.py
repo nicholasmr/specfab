@@ -414,13 +414,14 @@ class CPO():
         R = Constant(8.314) # gas constant (J/mol*K)
         D = sym(grad(u))
         epsE = sqrt((inner(D,D) + tr(D)**2)/2) # tr(D)**2 is the out-of-plane strain rate (incompressibility), as in mat3d()
-        T += 273.15 # deg C -> deg K
-        return project(epsE*Constant(A)*exp(-Constant(Q)/(R*T)), self.R) # T is deg. K
+        return project(epsE*Constant(A)*exp(-Constant(Q)/(R*(T+273.15))), self.R) # T is deg. C
         
     def LinearActivation(self, u, T, m, b):
         D = sym(grad(u))
         epsE = sqrt((inner(D,D) + tr(D)**2)/2) # tr(D)**2 is the out-of-plane strain rate (incompressibility), as in mat3d()
-        return project(epsE*(Constant(m)*T+Constant(b)), self.R) # T is deg. C
+        rate = Constant(m)*T + Constant(b) # T is deg. C
+        return project(epsE*conditional(gt(rate,0), rate, 0), self.R) # clipped at zero (rates cannot be negative)
+        
         
     """
     HELPERS
