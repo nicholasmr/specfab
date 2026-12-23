@@ -4,6 +4,7 @@ import numpy as np
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from steadyCPOfancy import steadyCPOfancy
+from specfabpy import parameters as sfparams
 
 ### Domain and plotting
 
@@ -43,7 +44,7 @@ scpo.kw_MODF = dict(
 
 problem_LROT  = dict(name='LROT',      T=None, bcs=[[1,scpo.bc_isotropic],])
 problem_altbc = dict(name='altbc',     T=None, bcs=[[1,scpo.bc_zsinglemax],])
-problem_DDRX  = dict(name='LROT+DDRX', T=-15, AQ_DDRX = (1.91e7, 3.36e4), bcs=problem_LROT['bcs'])
+problem_DDRX  = dict(name='LROT+DDRX', T=-15, AQ_DDRX=sfparams.ice['DDRX']['L23_lab'], bcs=problem_LROT['bcs'])
 
 numerics = dict(L=8, orireg_nu_mul=0.9, realreg_nu=2e-3, realreg_type='uniform', pcont=[0.1, 0.3, 0.6, 1])
 

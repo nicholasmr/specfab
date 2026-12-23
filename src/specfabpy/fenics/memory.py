@@ -239,7 +239,7 @@ class Memory(steadyCPO):
         for ii in range(0, len(I), nchunk):
             Ic = I[ii:ii+nchunk]
             Dn, Wn = D[Ic]/epsE[Ic,None,None], W[Ic]/epsE[Ic,None,None] # normalized by effective strain rate
-            estar[Ic] = memory.adjstrain_arr(nlm0, Dn,Wn,Dn, 1,Gamma0[Ic],Lambda0[Ic], 1)
+            estar[Ic] = memory.adjstrain_arr(nlm0, Dn,Wn,Dn, 1,Gamma0[Ic],0*Gamma0[Ic],Lambda0[Ic], 1)
             print('... %i of %i'%(min(ii+nchunk, len(I)), len(I)))
 
         return (estar, epsE)

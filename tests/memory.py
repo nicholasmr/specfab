@@ -132,7 +132,7 @@ for k, ugrad in ugrads.items():
     D, W, tau = kinematics(ugrad)
     Gamma0, Lambda0 = rate_factors(temps[k])
     A = opA(D, W, tau, Gamma0, Lambda0)
-    sISS = memory.nlm_ISS(D,W,tau, iota,Gamma0,Lambda0, nu, L)
+    sISS = memory.nlm_ISS(D,W,tau, iota,Gamma0,0,Lambda0, nu, L)
 
     # T1
     e1[k] = np.linalg.norm(nlin(sISS, D, W, tau, Gamma0, Lambda0))/np.linalg.norm(A @ sISS)
@@ -163,22 +163,22 @@ for k, ugrad in ugrads.items():
 
     # T4
     s0s = (nlm_iso, nlm_smax(Rotation.random(random_state=rng).apply([0,0,1])))
-    e4[k] = max(abs(memory.adjstrain(s0, D,W,tau, iota,Gamma0,Lambda0, nu) - estar_ref(A, s0)) for s0 in s0s)
+    e4[k] = max(abs(memory.adjstrain(s0, D,W,tau, iota,Gamma0,0,Lambda0, nu) - estar_ref(A, s0)) for s0 in s0s)
 
     # T5
     Q = Rotation.random(3, random_state=rng).as_matrix()
     Dn, Wn, taun = [np.array([Qi @ X @ Qi.T for Qi in Q]) for X in (D, W, tau)] # three nodes with rotated kinematics
-    est_arr = memory.adjstrain_arr(s0s[1], Dn,Wn,taun, iota,np.full(3,Gamma0),np.full(3,Lambda0), nu)
-    est_one = [memory.adjstrain(s0s[1], Dn[ii],Wn[ii],taun[ii], iota,Gamma0,Lambda0, nu) for ii in range(3)]
+    est_arr = memory.adjstrain_arr(s0s[1], Dn,Wn,taun, iota,np.full(3,Gamma0),np.zeros(3),np.full(3,Lambda0), nu)
+    est_one = [memory.adjstrain(s0s[1], Dn[ii],Wn[ii],taun[ii], iota,Gamma0,0,Lambda0, nu) for ii in range(3)]
     e5[k] = np.amax(np.abs(est_arr - est_one))
 
     # T6
-    est = [memory.adjstrain(nlm_iso, Dn[ii],Wn[ii],taun[ii], iota,Gamma0,Lambda0, nu) for ii in range(3)]
-    e6[k] = np.amax(np.abs(np.array(est) - memory.adjstrain(nlm_iso, D,W,tau, iota,Gamma0,Lambda0, nu)))
+    est = [memory.adjstrain(nlm_iso, Dn[ii],Wn[ii],taun[ii], iota,Gamma0,0,Lambda0, nu) for ii in range(3)]
+    e6[k] = np.amax(np.abs(np.array(est) - memory.adjstrain(nlm_iso, D,W,tau, iota,Gamma0,0,Lambda0, nu)))
 
     # T7
-    sISS = memory.nlm_ISS(D,W,tau, iota,Gamma0,Lambda0, nu, L)
-    e7[k] = abs(memory.adjstrain(sISS, D,W,tau, iota,Gamma0,Lambda0, nu))
+    sISS = memory.nlm_ISS(D,W,tau, iota,Gamma0,0,Lambda0, nu, L)
+    e7[k] = abs(memory.adjstrain(sISS, D,W,tau, iota,Gamma0,0,Lambda0, nu))
 
 allok &= report('T4 adjustment strain', e4)
 allok &= report('T5 array version', e5)

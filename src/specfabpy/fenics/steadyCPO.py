@@ -7,6 +7,7 @@ Steady SSA CPO solver for ice
 import os, sys, copy, code # code.interact(local=locals())
 import numpy as np
 from scipy.spatial.transform import Rotation as R
+import netCDF4 # must be imported before dolfin
 import xarray, pickle, pyproj # pyproj needed!
 from tabulate import tabulate, SEPARATING_LINE
 

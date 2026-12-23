@@ -54,7 +54,7 @@ def estar_point(x, y):
     ug[1,1] = -ug[0,0]
     D, Wm = (ug+ug.T)/2, (ug-ug.T)/2
     epsE = np.sqrt(np.sum(D*D)/2)
-    return (memory.adjstrain(state.nlm_iso(Lt), D/epsE,Wm/epsE,D/epsE, 1,Gamma0,Lambda0, 1), epsE)
+    return (memory.adjstrain(state.nlm_iso(Lt), D/epsE,Wm/epsE,D/epsE, 1,Gamma0,0,Lambda0, 1), epsE)
 
 estar_c, _ = estar_point(0, 0)
 Da_c = lambda x: np.log(1 + x/L)/estar_c # centerline: Da = ln(1+x/L)/estar (exact)

@@ -64,7 +64,7 @@ numerics = dict(
     ### Real space regularization strength
     # - Free parameter that *must* be adjusted for the specific problem/domain
     # - If set too small the solver will hang (not converge), whereas if too large the CPO field will become unphysically smooth
-    realreg_nu = 0.3e-3, 
+    realreg_nu = 1e-3, 
 
     ### Nonlinear ramp (parameter continuation; pcont)
     # - ramp values for solving DDRX-activated problem (increasingly turn up DDRX by this factor)

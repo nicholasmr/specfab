@@ -40,7 +40,7 @@ def get_m_angles(a2, Ilam1=-1):
         If Ilami=0  => rotation angle for the smallest eigenvalue direction (used for girdles)
     """
     
-    lami, mi = np.linalg.eig(a2)
+    lami, mi = [np.real(x) for x in np.linalg.eig(a2)] # numpy>=2.5 returns complex types
     I = np.argsort(lami)[Ilam1]
     m1 = mi[:,I] 
     _, m1_colat, m1_lon = utils.cart2sph(m1)

@@ -147,7 +147,7 @@ class CPO():
         self.kw_project = kw_project
         self.qdeg = 4 # None = use default
         self.rtolint = 1e-4
-        self.lin_sp = {'ksp_type': 'gmres', 'pc_type': 'bjacobi', 'sub_pc_type': 'ilu'} # fastest tested are: gmres, bicgstab, tfqmr (note this is a non-symmetric system); bjacobi+ilu equals ilu in serial
+        self.lin_sp = {'ksp_type': 'mumps', 'pc_type': 'bjacobi', 'sub_pc_type': 'ilu'} # fastest tested are: gmres, bicgstab, tfqmr (note this is a non-symmetric system); bjacobi+ilu equals ilu in serial
         self.nlin_sp = {'snes_type': 'newtonls',
                         'snes_linesearch_type': 'bt', # or 'l2', 'nleqerr'
                         'snes_max_it': 30,

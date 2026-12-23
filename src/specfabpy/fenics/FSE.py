@@ -49,7 +49,8 @@ class FSE():
         
     def eigenframe(self, x, y, modelplane=None):
         F = np.reshape(self.F(x,y), (2,2))
-        lami, ei = np.linalg.eig(F2C(F))
+        #lami, ei = np.linalg.eig(F2C(F))
+        lami, ei = np.linalg.eigh(F2C(F)) # C is symmetric
         I = np.flip(lami.argsort()) # largest eigenvalue pair is first entry
         ei, lami = ei[:,I], lami[I]
         return ei.T, lami

@@ -146,7 +146,7 @@ class CPO():
         self.kw_project = kw_project # e.g., Athene and Roman suggest using kw_project=dict(solver_type="cg", preconditioner_type="amg")
         self.qdeg = 4 # None = use default
         self.rtolint = 1e-4
-        self.linear_solver = 'gmres' # fastest tested are: gmres, bicgstab, tfqmr (note this is a non-symmetric system)
+        self.linear_solver = 'mumps' # fastest tested are: gmres, bicgstab, tfqmr (note this is a non-symmetric system)
 #        self.nlin_sp = dict(newton_solver={'linear_solver':'gmres', 'preconditioner':'none'}) # old version
         self.nlin_sp = {'nonlinear_solver': 'snes',
                           'snes_solver': {

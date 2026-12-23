@@ -60,17 +60,18 @@ experiments = (expr_GRIP, expr_LAWDOME, expr_SPICE, expr_EGRIP_S5, expr_Priestle
 
 def integrate_model(nlm0, Mtype, modtype, Nt=Nt, rotate=False, name=None):
 
-    iota = Gamma0 = Lambda = nu = None
+    iota = Gamma0 = Lambda0 = None
+    nu_mul = 0 # no regularization unless LROT
 
-    if Mtype == 'LROT': iota, nu = 1, 1
-    if Mtype == 'DDRX': Gamma0 = 18e-0
-    if Mtype == 'CDRX': Lambda = 2e-1
+    if Mtype == 'LROT': iota, nu_mul = 1, 1
+    if Mtype == 'DDRX': Gamma0 = 18/5 # was 18 when D was normalized by tau:tau instead of tau:tau/5
+    if Mtype == 'CDRX': Lambda0 = 2e-1
         
     if modtype == 'uc': mod, target = dict(type='ps', axis=2, tau=+1, q=0), -0.99
     if modtype == 'ue': mod, target = dict(type='ps', axis=2, tau=-1, q=0), 6
     if modtype == 'ss': mod, target = dict(type='ss', plane=1, tau=+1), np.deg2rad(83)
     
-    nlm, F, *_ = lagrangianparcel(mod, target, L, Nt=Nt, nlm0=nlm0, iota=iota, Gamma0=Gamma0, Lambda=Lambda, nu_mul=nu) 
+    nlm, F, *_ = lagrangianparcel(mod, target, L, Nt=Nt, nlm0=nlm0, iota=iota, Gamma0=Gamma0, Lambda0=Lambda0, nu_mul=nu_mul) 
 
     if rotate:
         nlmr = nlm.copy()
